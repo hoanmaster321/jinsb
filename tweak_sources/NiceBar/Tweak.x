@@ -6,14 +6,23 @@
 #define NICEBAR_MIN_FONT_SIZE    4.0
 #define NICEBAR_DEFAULT_SIZE     13.0
 
+enum {
+    NiceBarPosClock     = 0,
+    NiceBarPosTopLeft   = 1,
+    NiceBarPosTopCenter = 2,
+    NiceBarPosTopRight  = 3,
+};
+
 static NSString *const kDefaultFormatCode =
     @"(text=HH:mm,size=15,bold=1)/n(text=E dd/MM,size=8.5)(text=\" · \",size=8.5)(text={bat}{chg},size=8.5,color=#34C759,bold=1)";
 
 typedef struct {
+    int position;
+    CGFloat offsetX;
+    CGFloat offsetY;
     CGFloat defaultSize;
     UIFontWeight defaultWeight;
     CGFloat lineSpacing;
-    CGFloat offsetY;
     NSTextAlignment alignment;
     BOOL hasDefaultColor;
     CGFloat dr, dg, db, da;
@@ -22,15 +31,19 @@ typedef struct {
 static NSString *sFormatCode =
     @"(text=HH:mm,size=15,bold=1)/n(text=E dd/MM,size=8.5)(text=\" · \",size=8.5)(text={bat}{chg},size=8.5,color=#34C759,bold=1)";
 static NiceBarConfig sConfig = {
+    .position        = NiceBarPosClock,
+    .offsetX         = 0.0,
+    .offsetY         = 0.0,
     .defaultSize     = NICEBAR_DEFAULT_SIZE,
     .defaultWeight   = 0.3, // UIFontWeightSemibold
     .lineSpacing     = 0.0,
-    .offsetY         = 0.0,
     .alignment       = NSTextAlignmentCenter,
     .hasDefaultColor = NO,
 };
 
 static NSHashTable<STUIStatusBarStringView *> *sTrackedTimeViews = nil;
+static UIWindow *sOverlayWindow = nil;
+static UILabel *sOverlayLabel = nil;
 static UIColor *sAdaptiveColor = nil;
 static NSString *sLastRenderedKey = nil;
 static dispatch_source_t sRefreshTimer = nil;
@@ -55,11 +68,15 @@ static void loadSettings(void) {
     NSString *code = rl_pref_string("NiceBar", "code");
     sFormatCode = code.length ? code : kDefaultFormatCode;
 
+    int pos = rl_pref_choice("NiceBar", "position");
+    sConfig.position = (pos >= NiceBarPosClock && pos <= NiceBarPosTopRight) ? pos : NiceBarPosClock;
+    sConfig.offsetX = (CGFloat)rl_pref_double("NiceBar", "offsetX");
+    sConfig.offsetY = (CGFloat)rl_pref_double("NiceBar", "offsetY");
+
     double sz = rl_pref_double("NiceBar", "defaultSize");
     sConfig.defaultSize = (sz >= NICEBAR_MIN_FONT_SIZE) ? (CGFloat)sz : NICEBAR_DEFAULT_SIZE;
     sConfig.defaultWeight = weightForChoice(rl_pref_choice("NiceBar", "defaultWeight"), UIFontWeightSemibold);
     sConfig.lineSpacing = (CGFloat)rl_pref_double("NiceBar", "lineSpacing");
-    sConfig.offsetY = (CGFloat)rl_pref_double("NiceBar", "offsetY");
 
     switch (rl_pref_choice("NiceBar", "align")) {
         case 0: sConfig.alignment = NSTextAlignmentLeft; break;
@@ -89,7 +106,7 @@ static NSArray<NSDictionary<NSString *, id> *> *renderLocalSegments(void) {
 }
 
 static NSString *cacheKeyForSegments(NSArray<NSDictionary<NSString *, id> *> *segments, NSInteger *outLines) {
-    NSMutableString *key = [NSMutableString string];
+    NSMutableString *key = [NSMutableString stringWithFormat:@"%d\x1e", sConfig.position];
     NSInteger breaks = 0;
     for (NSDictionary<NSString *, id> *seg in segments) {
         NSString *t = seg[@"text"];
@@ -152,14 +169,13 @@ static NSAttributedString *buildAttributedString(NSArray<NSDictionary<NSString *
             fg = [fg colorWithAlphaComponent:alpha];
         }
 
-        CGFloat offY = seg[@"offsetY"] ? [seg[@"offsetY"] doubleValue] : sConfig.offsetY;
         NSMutableDictionary *attrs = [@{
             NSFontAttributeName: font,
             NSForegroundColorAttributeName: fg,
             NSParagraphStyleAttributeName: para,
-            NSBaselineOffsetAttributeName: @(offY),
         } mutableCopy];
 
+        if (seg[@"offsetY"]) attrs[NSBaselineOffsetAttributeName] = seg[@"offsetY"];
         UIColor *bg = colorFromRGBA(seg[@"bgcolor"]);
         if (bg) attrs[NSBackgroundColorAttributeName] = bg;
         if (seg[@"kern"]) attrs[NSKernAttributeName] = seg[@"kern"];
@@ -175,14 +191,109 @@ static NSAttributedString *buildTimeString(NSInteger *outLines) {
     return buildAttributedString(segments);
 }
 
+#pragma mark - Floating Overlay (Top Left / Top Center / Top Right)
+
+static UIWindowScene *nbForegroundScene(void) {
+    UIWindowScene *best = nil;
+    int bestScore = -1;
+    for (UIScene *s in [UIApplication sharedApplication].connectedScenes) {
+        if (![s isKindOfClass:[UIWindowScene class]]) continue;
+        int score = (s.activationState == UISceneActivationStateForegroundActive ? 1 : 0) +
+                    ([s.session.role isEqualToString:UIWindowSceneSessionRoleApplication] ? 2 : 0);
+        if (score > bestScore) { bestScore = score; best = (UIWindowScene *)s; }
+    }
+    return best;
+}
+
+static void nbEnsureOverlay(void) {
+    if (sOverlayWindow) return;
+    UIScreen *screen = [UIScreen mainScreen];
+    UIWindowScene *scene = nbForegroundScene();
+    sOverlayWindow = scene ? [[UIWindow alloc] initWithWindowScene:scene] : [[UIWindow alloc] initWithFrame:screen.bounds];
+    sOverlayWindow.frame = screen.bounds;
+    sOverlayWindow.windowLevel = 100000000.0;
+    sOverlayWindow.backgroundColor = [UIColor clearColor];
+    sOverlayWindow.userInteractionEnabled = NO;
+
+    UIViewController *vc = [[UIViewController alloc] init];
+    vc.view.backgroundColor = [UIColor clearColor];
+    vc.view.userInteractionEnabled = NO;
+    sOverlayWindow.rootViewController = vc;
+
+    sOverlayLabel = [[UILabel alloc] init];
+    sOverlayLabel.clipsToBounds = NO;
+    sOverlayLabel.userInteractionEnabled = NO;
+    sOverlayLabel.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin;
+    [vc.view addSubview:sOverlayLabel];
+    sOverlayWindow.hidden = NO;
+#ifdef RL_TWEAK_H
+    rl_when_app_gone(sOverlayWindow, @selector(setHidden:), YES);
+#endif
+}
+
+static void nbLayoutOverlay(NSAttributedString *attributed, NSInteger lines) {
+    nbEnsureOverlay();
+    if (!sOverlayWindow || !sOverlayLabel) return;
+    @try {
+        sOverlayLabel.numberOfLines = lines;
+        sOverlayLabel.textAlignment = sConfig.alignment;
+        if (attributed) sOverlayLabel.attributedText = attributed;
+
+        CGFloat hostW = sOverlayLabel.superview.bounds.size.width;
+        if (hostW < 10.0) hostW = [UIScreen mainScreen].bounds.size.width;
+        CGSize fit = [sOverlayLabel sizeThatFits:CGSizeMake(MAX(40.0, hostW - 16.0), 200.0)];
+        CGFloat w = ceil(fit.width) + 4.0;
+        CGFloat h = ceil(fit.height) + 2.0;
+
+        CGFloat x = 0.0, y = 2.0;
+        if (sConfig.position == NiceBarPosTopLeft) {
+            x = 16.0 + sConfig.offsetX;
+            y = 4.0 + sConfig.offsetY;
+        } else if (sConfig.position == NiceBarPosTopRight) {
+            x = hostW - w - 16.0 + sConfig.offsetX;
+            y = 4.0 + sConfig.offsetY;
+        } else {
+            x = (hostW - w) / 2.0 + sConfig.offsetX;
+            y = 2.0 + sConfig.offsetY;
+        }
+        sOverlayLabel.frame = CGRectMake(x, y, w, h);
+        sOverlayWindow.hidden = NO;
+    } @catch (__unused NSException *e) {}
+}
+
+static void nbKeepOverlayShown(void) {
+    static unsigned ticks;
+    if (!sOverlayWindow || (++ticks & 1)) return;
+    @try {
+        UIWindowScene *scene = sOverlayWindow.windowScene;
+        BOOL lost = !scene || scene.activationState == UISceneActivationStateUnattached;
+        BOOL hidden = sOverlayWindow.hidden;
+        if (!lost && !hidden) return;
+        if (lost && (scene = nbForegroundScene())) sOverlayWindow.windowScene = scene;
+        sOverlayWindow.hidden = NO;
+        nbLayoutOverlay(nil, sOverlayLabel.numberOfLines ?: 1);
+    } @catch (__unused NSException *e) {}
+}
+
 #pragma mark - View Refresh & Timer
 
+static void resetTrackedTransforms(void) {
+    for (STUIStatusBarStringView *view in sTrackedTimeViews) {
+        @try { view.transform = CGAffineTransformIdentity; } @catch (__unused NSException *e) {}
+    }
+}
+
 static void configureAndApplyView(STUIStatusBarStringView *view, NSAttributedString *attributed, NSInteger lines) {
+    view.clipsToBounds = NO;
     view.textAlignment = sConfig.alignment;
     view.numberOfLines = lines;
     view.adjustsFontSizeToFitWidth = YES;
     view.minimumScaleFactor = 0.7;
     view.attributedText = attributed;
+    @try {
+        BOOL hasOffset = fabs(sConfig.offsetX) > 0.01 || fabs(sConfig.offsetY) > 0.01;
+        view.transform = hasOffset ? CGAffineTransformMakeTranslation(sConfig.offsetX, sConfig.offsetY) : CGAffineTransformIdentity;
+    } @catch (__unused NSException *e) {}
 }
 
 static void applyToTrackedViews(NSAttributedString *attributed, NSInteger lines) {
@@ -197,12 +308,22 @@ static void applyToTrackedViews(NSAttributedString *attributed, NSInteger lines)
 // and pushes updates to SpringBoard only when rendered text, settings, or color change.
 static void tickRefresh(void) {
     NSArray<NSDictionary<NSString *, id> *> *segments = renderLocalSegments();
+    if (sConfig.position != NiceBarPosClock) {
+        nbKeepOverlayShown();
+    }
     NSInteger lines = 1;
     NSString *key = cacheKeyForSegments(segments, &lines);
     if (sLastRenderedKey && [key isEqualToString:sLastRenderedKey]) return;
 
     sLastRenderedKey = key;
-    applyToTrackedViews(buildAttributedString(segments), lines);
+    NSAttributedString *attr = buildAttributedString(segments);
+    if (sConfig.position == NiceBarPosClock) {
+        if (sOverlayWindow) @try { sOverlayWindow.hidden = YES; } @catch (__unused NSException *e) {}
+        applyToTrackedViews(attr, lines);
+    } else {
+        resetTrackedTransforms();
+        nbLayoutOverlay(attr, lines);
+    }
 }
 
 static void startRefreshTimer(void) {
@@ -267,13 +388,14 @@ static BOOL isClockString(NSString *text) {
 
 - (void)applyStyleAttributes:(id)arg1 {
     captureAdaptiveColor(arg1);
-    if (![sTrackedTimeViews containsObject:self] && !isClockString(self.text)) {
-        %orig;
+    if (sConfig.position == NiceBarPosClock && ([sTrackedTimeViews containsObject:self] || isClockString(self.text))) {
+        return;
     }
+    %orig;
 }
 
 - (void)setText:(NSString *)text {
-    if (isClockString(text)) {
+    if (sConfig.position == NiceBarPosClock && isClockString(text)) {
         applyTimeString(self);
     } else {
         %orig(text);
@@ -281,7 +403,7 @@ static BOOL isClockString(NSString *text) {
 }
 
 - (void)setAttributedText:(NSAttributedString *)text {
-    if (isClockString(text.string)) {
+    if (sConfig.position == NiceBarPosClock && isClockString(text.string)) {
         applyTimeString(self);
     } else {
         %orig(text);
@@ -290,7 +412,7 @@ static BOOL isClockString(NSString *text) {
 
 - (void)didMoveToWindow {
     %orig;
-    if (self.window && [sTrackedTimeViews containsObject:self]) {
+    if (sConfig.position == NiceBarPosClock && self.window && [sTrackedTimeViews containsObject:self]) {
         NSInteger lines = 1;
         NSAttributedString *attr = buildTimeString(&lines);
         configureAndApplyView(self, attr, lines);
@@ -304,7 +426,12 @@ static BOOL isClockString(NSString *text) {
 %ctor {
     %init(NiceBarGroup);
 
-    dispatch_async(dispatch_get_main_queue(), ^{
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        loadSettings();
+        if (sConfig.position != NiceBarPosClock) {
+            sLastRenderedKey = nil;
+            tickRefresh();
+        }
         startRefreshTimer();
     });
 #ifdef RL_TWEAK_H

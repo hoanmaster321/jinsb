@@ -14,7 +14,9 @@
 @implementation TweakPrefsViewController {
     NSArray<NSDictionary *> *_rows;
     UILabel *_previewLabel;
+    UILabel *_previewCaption;
     UITextView *_codeView;
+    UIButton *_templatesButton;
     NSMutableDictionary<NSString *, NSString *> *_liveText;
     NSMutableDictionary<NSString *, UIView *> *_swatches;
     NSTimer *_previewTimer;
@@ -81,6 +83,7 @@
     card.backgroundColor = UIColor.secondarySystemGroupedBackgroundColor;
     card.layer.cornerRadius = 16;
     card.layer.cornerCurve = kCACornerCurveContinuous;
+    card.clipsToBounds = YES;
     [container addSubview:card];
 
     UILabel *caption = [UILabel new];
@@ -89,6 +92,7 @@
     caption.font = [UIFont systemFontOfSize:11 weight:UIFontWeightSemibold];
     caption.textColor = UIColor.secondaryLabelColor;
     [card addSubview:caption];
+    _previewCaption = caption;
 
     _previewLabel = [UILabel new];
     _previewLabel.translatesAutoresizingMaskIntoConstraints = NO;
@@ -203,6 +207,30 @@ static NSAttributedString *nicebar_attributed_from_segments(
 - (void)dismissKeyboard {
     [self.view endEditing:YES];
 }
+- (UIMenu *)nicebarTemplatesMenuForKey:(NSString *)key tweak:(NSString *)tweak {
+    __weak typeof(self) me = self;
+    NSString *current = _liveText[key] ?: [prefs_get(tweak, key) description];
+    NSMutableArray<UIAction *> *actions = [NSMutableArray array];
+    for (NSDictionary<NSString *, NSString *> *preset in prefs_nicebar_presets()) {
+        NSString *codeStr = preset[@"code"];
+        UIAction *action = [UIAction actionWithTitle:preset[@"name"] image:nil identifier:nil handler:^(UIAction *a) {
+            TweakPrefsViewController *strong = me;
+            if (!strong) return;
+            [strong applyNiceBarTemplate:codeStr forKey:key tweak:tweak];
+        }];
+        action.subtitle = T(preset[@"desc"]);
+        action.state = [current isEqualToString:codeStr] ? UIMenuElementStateOn : UIMenuElementStateOff;
+        [actions addObject:action];
+    }
+    return [UIMenu menuWithTitle:T(@"Templates") children:actions];
+}
+- (void)applyNiceBarTemplate:(NSString *)codeStr forKey:(NSString *)key tweak:(NSString *)tweak {
+    _liveText[key] = codeStr;
+    if (_codeView) _codeView.text = codeStr;
+    prefs_set(tweak, key, codeStr);
+    if (_templatesButton) _templatesButton.menu = [self nicebarTemplatesMenuForKey:key tweak:tweak];
+    [self refreshPreview];
+}
 - (void)refreshPreview {
     if (!_previewLabel) return;
     if ([_tweak isEqualToString:@"NiceBar"]) {
@@ -212,7 +240,15 @@ static NSAttributedString *nicebar_attributed_from_segments(
         NSString *cSpec = _liveText[@"defaultColor"] ?: [prefs_get(@"NiceBar", @"defaultColor") description];
         UIColor *defaultColor = preview_color_for_spec(cSpec);
         CGFloat spacing = [prefs_get(@"NiceBar", @"lineSpacing") doubleValue];
+        CGFloat offsetX = [prefs_get(@"NiceBar", @"offsetX") doubleValue];
         CGFloat offsetY = [prefs_get(@"NiceBar", @"offsetY") doubleValue];
+
+        int pos = rl_pref_choice("NiceBar", "position");
+        NSString *posName = @"Clock";
+        CGFloat biasX = 0.0;
+        if (pos == 1) { posName = @"Top Left"; biasX = -40.0; }
+        else if (pos == 2) { posName = @"Top Center"; biasX = 0.0; }
+        else if (pos == 3) { posName = @"Top Right"; biasX = 40.0; }
 
         NSTextAlignment align = NSTextAlignmentCenter;
         switch (rl_pref_choice("NiceBar", "align")) {
@@ -221,14 +257,21 @@ static NSAttributedString *nicebar_attributed_from_segments(
             default: align = NSTextAlignmentCenter; break;
         }
 
+        _previewCaption.text = [NSString stringWithFormat:@"%@ · %@", [T(@"Preview") uppercaseString], [T(posName) uppercaseString]];
+
         NSArray<NSDictionary<NSString *, id> *> *segments = prefs_nicebar_render_segments(code ?: @"", [NSDate date], YES);
         NSInteger totalLines = 1;
-        NSAttributedString *str = nicebar_attributed_from_segments(segments, defaultSize, defaultWeight, defaultColor, spacing, offsetY, align, &totalLines);
+        NSAttributedString *str = nicebar_attributed_from_segments(segments, defaultSize, defaultWeight, defaultColor, spacing, 0.0, align, &totalLines);
         _previewLabel.numberOfLines = totalLines;
         _previewLabel.textAlignment = align;
         _previewLabel.attributedText = str;
+        CGFloat dx = MAX(-70.0, MIN(70.0, biasX + offsetX * 0.45));
+        CGFloat dy = MAX(-14.0, MIN(18.0, offsetY * 0.35));
+        _previewLabel.transform = (fabs(dx) > 0.01 || fabs(dy) > 0.01) ? CGAffineTransformMakeTranslation(dx, dy) : CGAffineTransformIdentity;
         return;
     }
+    _previewCaption.text = [T(@"Preview") uppercaseString];
+    _previewLabel.transform = CGAffineTransformIdentity;
 
     NSString *rawTime = _liveText[@"timeFormat"].length ? _liveText[@"timeFormat"] : [prefs_get(@"2nd", @"timeFormat") description];
     NSString *rawDate = _liveText[@"dateFormat"].length ? _liveText[@"dateFormat"] : [prefs_get(@"2nd", @"dateFormat") description];
@@ -344,6 +387,26 @@ static NSString *number_text(double v, double step) { return step >= 1 ? [NSStri
         title.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
         title.numberOfLines = 0;
 
+        UIView *headerRow = title;
+        if ([_tweak isEqualToString:@"NiceBar"]) {
+            UIButtonConfiguration *mc = [UIButtonConfiguration tintedButtonConfiguration];
+            mc.title = T(@"Templates");
+            mc.image = [UIImage systemImageNamed:@"sparkles"];
+            mc.imagePadding = 4;
+            mc.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
+            mc.buttonSize = UIButtonConfigurationSizeSmall;
+            UIButton *menuBtn = [UIButton buttonWithConfiguration:mc primaryAction:nil];
+            menuBtn.menu = [self nicebarTemplatesMenuForKey:key tweak:tweak];
+            menuBtn.showsMenuAsPrimaryAction = YES;
+            [menuBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+            _templatesButton = menuBtn;
+            UIStackView *hr = [[UIStackView alloc] initWithArrangedSubviews:@[title, menuBtn]];
+            hr.axis = UILayoutConstraintAxisHorizontal;
+            hr.alignment = UIStackViewAlignmentCenter;
+            hr.spacing = 8;
+            headerRow = hr;
+        }
+
         UITextView *codeView = [UITextView new];
         codeView.translatesAutoresizingMaskIntoConstraints = NO;
         codeView.text = _liveText[key] ?: [value description];
@@ -372,38 +435,43 @@ static NSString *number_text(double v, double step) { return step >= 1 ? [NSStri
         [codeView.heightAnchor constraintEqualToConstant:96].active = YES;
         _codeView = codeView;
 
-        NSMutableArray<UIView *> *arranged = [@[title, codeView] mutableCopy];
+        NSMutableArray<UIView *> *arranged = [@[headerRow, codeView] mutableCopy];
         if ([_tweak isEqualToString:@"NiceBar"]) {
-            NSArray<NSArray<NSString *> *> *presets = @[
-                @[@"NiceBarX", @"(text=HH:mm,size=15,bold=1)/n(text=E dd/MM,size=8.5)(text=\" · \",size=8.5)(text={bat}{chg},size=8.5,color=#34C759,bold=1)"],
-                @[@"Pro Net",  @"(text=HH:mm,size=14,bold=1)(text=:ss,size=9,color=#FF9500,y=1)/n(text={net},size=8,color=#32ADE6)"],
-                @[@"Orange",   @"(text=E,size=10,color=#F6941D,bold=1)(text=\" \",size=10)(text=HH:mm,size=14,bold=1)/n(text=dd/MM,size=8.5,color=#F6941D)(text=\" · \",size=8.5)(text={bat}{chg} {ram},size=8.5)"],
-                @[@"VIP",      @"(text=\"★ VIP\",size=9,color=#FFD700,bold=1)/n(text=HH:mm,size=14,bold=1)"],
-            ];
-            NSMutableArray<UIView *> *buttons = [NSMutableArray array];
-            for (NSArray<NSString *> *preset in presets) {
-                NSString *label = preset[0];
-                NSString *codeStr = preset[1];
+            UIScrollView *scroll = [UIScrollView new];
+            scroll.showsHorizontalScrollIndicator = NO;
+            scroll.translatesAutoresizingMaskIntoConstraints = NO;
+            [scroll.heightAnchor constraintEqualToConstant:28].active = YES;
+
+            UIStackView *rowStack = [UIStackView new];
+            rowStack.axis = UILayoutConstraintAxisHorizontal;
+            rowStack.spacing = 6;
+            rowStack.translatesAutoresizingMaskIntoConstraints = NO;
+
+            for (NSDictionary<NSString *, NSString *> *preset in prefs_nicebar_presets()) {
+                NSString *label = preset[@"name"];
+                NSString *codeStr = preset[@"code"];
                 UIButtonConfiguration *bc = [UIButtonConfiguration tintedButtonConfiguration];
                 bc.title = label;
                 bc.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
                 bc.buttonSize = UIButtonConfigurationSizeMini;
-                bc.contentInsets = NSDirectionalEdgeInsetsMake(4, 8, 4, 8);
+                bc.contentInsets = NSDirectionalEdgeInsetsMake(4, 10, 4, 10);
                 UIButton *btn = [UIButton buttonWithConfiguration:bc primaryAction:[UIAction actionWithHandler:^(UIAction *a) {
                     TweakPrefsViewController *strong = me;
                     if (!strong) return;
-                    strong->_liveText[key] = codeStr;
-                    if (strong->_codeView) strong->_codeView.text = codeStr;
-                    prefs_set(tweak, key, codeStr);
-                    [strong refreshPreview];
+                    [strong applyNiceBarTemplate:codeStr forKey:key tweak:tweak];
                 }]];
-                [buttons addObject:btn];
+                [rowStack addArrangedSubview:btn];
             }
-            UIStackView *rowStack = [[UIStackView alloc] initWithArrangedSubviews:buttons];
-            rowStack.axis = UILayoutConstraintAxisHorizontal;
-            rowStack.spacing = 6;
-            rowStack.distribution = UIStackViewDistributionFillProportionally;
-            [arranged addObject:rowStack];
+
+            [scroll addSubview:rowStack];
+            [NSLayoutConstraint activateConstraints:@[
+                [rowStack.topAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.topAnchor],
+                [rowStack.bottomAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.bottomAnchor],
+                [rowStack.leadingAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.leadingAnchor],
+                [rowStack.trailingAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.trailingAnchor],
+                [rowStack.heightAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.heightAnchor],
+            ]];
+            [arranged addObject:scroll];
         }
 
         UIStackView *all = [[UIStackView alloc] initWithArrangedSubviews:arranged];
@@ -426,6 +494,9 @@ static NSString *number_text(double v, double step) { return step >= 1 ? [NSStri
     NSString *key = textView.accessibilityIdentifier;
     if (!key.length) return;
     _liveText[key] = textView.text ?: @"";
+    if (_templatesButton && [_tweak isEqualToString:@"NiceBar"]) {
+        _templatesButton.menu = [self nicebarTemplatesMenuForKey:key tweak:_tweak];
+    }
     [self refreshPreview];
 }
 - (void)textViewDidEndEditing:(UITextView *)textView {
@@ -435,6 +506,9 @@ static NSString *number_text(double v, double step) { return step >= 1 ? [NSStri
     NSString *text = textView.text;
     prefs_set(_tweak, key, text.length ? text : nil);
     if (!text.length) textView.text = [prefs_get(_tweak, key) description];
+    if (_templatesButton && [_tweak isEqualToString:@"NiceBar"]) {
+        _templatesButton.menu = [self nicebarTemplatesMenuForKey:key tweak:_tweak];
+    }
     [self refreshPreview];
 }
 @end

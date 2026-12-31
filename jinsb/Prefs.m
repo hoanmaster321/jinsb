@@ -39,13 +39,15 @@ static NSDictionary<NSString *, NSArray<NSDictionary *> *> *Schema(void) {
         ],
         @"NiceBar": @[
             CD(@"code", @"Format code", @"(text=HH:mm,size=15,bold=1)/n(text=E dd/MM,size=8.5)(text=\" · \",size=8.5)(text={bat}{chg},size=8.5,color=#34C759,bold=1)"),
+            CH(@"position", @"Position", @"Clock", @"Clock", @"Top Left", @"Top Center", @"Top Right"),
+            SL(@"offsetX", @"Horizontal offset (X)", 0, -150, 150, 1),
+            SL(@"offsetY", @"Vertical offset (Y)", 0, -20, 80, 0.5),
             SL(@"defaultSize", @"Default size", 13, 6, 24, 0.5),
             CH(@"defaultWeight", @"Default weight", @"Semibold", @"Regular", @"Medium", @"Semibold", @"Bold", @"Heavy"),
             TX(@"defaultColor", @"Default color", @"auto"),
             SL(@"lineSpacing", @"Line spacing", 0, -3, 6, 0.5),
-            SL(@"offsetY", @"Vertical offset", 0, -6, 6, 0.5),
             CH(@"align", @"Alignment", @"Center", @"Left", @"Center", @"Right"),
-            NOTE(@"NiceBarX syntax: (text=HH:mm,size=15,color=#F6941D,bold=1)/n(text=E dd/MM,size=9,italic=1,bgcolor=#33000000,y=1). Params: text/raw, size, color, bgcolor/bg, bold, weight, italic, alpha, y/offset, kern. Line break: /n or \\n. Tokens: {bat} {batnum} {chg} {ram} {mem} {net} {up} {down} {temp}. Wrap literal text in \"...\". Turn off 2nd when using NiceBar."),
+            NOTE(@"Clock replaces the status bar clock (turn off 2nd). Top Left / Top Center / Top Right places a floating bar that can coexist with 2nd.\nNiceBarX syntax: (text=HH:mm,size=15,color=#F6941D,bold=1)/n(text=E dd/MM,size=9,italic=1,bgcolor=#33000000,y=1). Params: text/raw, size, color, bgcolor/bg, bold, weight, italic, alpha, y/offset, kern. Line break: /n or \\n. Tokens: {bat} {batnum} {chg} {ram} {mem} {net} {up} {down} {temp}."),
         ],
         @"NetHUD": @[
             CH(@"form", @"Layout", @"Automatic", @"Automatic", @"Beside the bell", @"One line at the top"),
@@ -817,6 +819,37 @@ NSArray<NSDictionary<NSString *, id> *> *prefs_nicebar_render_segments(NSString 
     }
     nb_flush_plain(segments, plain, ts, useAutoupdatingLocale);
     return segments;
+}
+
+// ---- curated NiceBarX presets ----
+NSArray<NSDictionary<NSString *, NSString *> *> *prefs_nicebar_presets(void) {
+    static NSArray<NSDictionary<NSString *, NSString *> *> *presets;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        presets = @[
+            @{ @"name": @"NiceBarX",    @"desc": @"Clock + date + battery",
+               @"code": @"(text=HH:mm,size=15,bold=1)/n(text=E dd/MM,size=8.5)(text=\" · \",size=8.5)(text={bat}{chg},size=8.5,color=#34C759,bold=1)" },
+            @{ @"name": @"Orange",      @"desc": @"Weekday + clock + RAM",
+               @"code": @"(text=E,size=10,color=#F6941D,bold=1)(text=\" \",size=10)(text=HH:mm,size=14,bold=1)/n(text=dd/MM,size=8.5,color=#F6941D)(text=\" · \",size=8.5)(text={bat}{chg} {ram},size=8.5)" },
+            @{ @"name": @"Pro Net",     @"desc": @"Clock + seconds + net speed",
+               @"code": @"(text=HH:mm,size=14,bold=1)(text=:ss,size=9,color=#FF9500,y=1)/n(text={net},size=8,color=#32ADE6)" },
+            @{ @"name": @"Sys Monitor", @"desc": @"RAM + thermal + net",
+               @"code": @"(text=HH:mm,size=14,bold=1)(text=\" \",size=8)(text={bat}{chg},size=9.5,color=#34C759,bold=1)/n(text={ram} · {temp} · {net},size=7.5,color=#FFD700)" },
+            @{ @"name": @"VIP Gold",    @"desc": @"Gold VIP badge + clock",
+               @"code": @"(text=\"★ VIP\",size=8.5,color=#FFD700,bold=1)/n(text=HH:mm,size=14.5,bold=1)" },
+            @{ @"name": @"VN Style",    @"desc": @"VN tag + full weekday",
+               @"code": @"(text=HH:mm,size=15,bold=1)(text=\" VN\",size=8.5,color=#FF3B30,bold=1,y=1)/n(text=EEEE dd/MM,size=8,color=auto)" },
+            @{ @"name": @"Neon Cyber",  @"desc": @"Cyan & pink neon",
+               @"code": @"(text=HH,size=15,color=#00E5FF,bold=1)(text=\":\",size=14,color=#FF2D55,bold=1)(text=mm,size=15,color=#FF2D55,bold=1)/n(text=dd.MM · {bat}{chg},size=8,color=#AF52DE,bold=1)" },
+            @{ @"name": @"Minimal 1L",  @"desc": @"Single-line clock + battery",
+               @"code": @"(text=HH:mm,size=14.5,bold=1)(text=\" · \",size=10,alpha=0.6)(text={bat}{chg},size=11,color=#34C759,bold=1)" },
+            @{ @"name": @"3-Line Pro",  @"desc": @"Date / clock+sec / stats",
+               @"code": @"(text=E dd/MM,size=7.5,color=#32ADE6,bold=1)/n(text=HH:mm:ss,size=11.5,bold=1)/n(text={bat}{chg} · {ram},size=7.5,color=#34C759)" },
+            @{ @"name": @"Highlight",   @"desc": @"Red pill clock + date",
+               @"code": @"(text=\" \",size=13,bgcolor=#FF3B30)(text=HH:mm,size=13,color=#FFFFFF,bold=1,bgcolor=#FF3B30)(text=\" \",size=13,bgcolor=#FF3B30)/n(text=E dd/MM · {bat}{chg},size=8)" },
+        ];
+    });
+    return presets;
 }
 
 // ---- what a tweak asks (RLTweak.h) ----
