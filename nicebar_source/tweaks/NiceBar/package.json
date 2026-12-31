@@ -1,36 +1,31 @@
 {
   "id": "com.hoanmaster321.nicebar",
   "name": "NiceBar",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "author": "hoanmaster321",
   "section": "Status Bar",
-  "description": "NiceBarX-style status bar customizer with templates, format code, colors, tokens, and X/Y position.",
+  "description": "NiceBarX-style status bar customizer with Line 1/2/3 format code, auto dark/light color, tokens, and X/Y position.",
   "prefs": [
     {
-      "key": "code",
-      "title": "Format Code",
+      "key": "line1",
+      "title": "Line 1 Code",
       "kind": "text",
       "multiline": true,
-      "default": "(text=HH:mm,size=15,bold=1)/n(text=E dd/MM,size=8.5)(text=\" · \",size=8.5)(text={bat}{chg},size=8.5,color=#34C759,bold=1)"
+      "default": "(text=HH:mm,size=15,bold=1)"
     },
     {
-      "key": "preset",
-      "title": "Template (optional)",
-      "kind": "choice",
-      "default": "Use Format Code",
-      "options": [
-        "Use Format Code",
-        "NiceBarX",
-        "Orange",
-        "Pro Sec",
-        "Sys Info",
-        "VIP Gold",
-        "VN Style",
-        "Neon Cyber",
-        "Minimal 1L",
-        "3-Line Pro",
-        "Highlight"
-      ]
+      "key": "line2",
+      "title": "Line 2 Code",
+      "kind": "text",
+      "multiline": true,
+      "default": "(text=E dd/MM,size=8.5)(text=\" · \",size=8.5)(text={bat}{chg},size=8.5,color=#34C759,bold=1)"
+    },
+    {
+      "key": "line3",
+      "title": "Line 3 Code (optional)",
+      "kind": "text",
+      "multiline": true,
+      "default": ""
     },
     {
       "key": "position",
@@ -111,8 +106,27 @@
       ]
     },
     {
+      "key": "preset",
+      "title": "Template (optional)",
+      "kind": "choice",
+      "default": "Use Format Code",
+      "options": [
+        "Use Format Code",
+        "NiceBarX",
+        "Orange",
+        "Pro Sec",
+        "Sys Info",
+        "VIP Gold",
+        "VN Style",
+        "Neon Cyber",
+        "Minimal 1L",
+        "3-Line Pro",
+        "Highlight"
+      ]
+    },
+    {
       "kind": "note",
-      "title": "Edit Format Code directly to customize (used by default; selecting a Template overrides it until you edit Format Code again). Syntax: (text=HH:mm,size=15,color=#FF9500,bgcolor=#000,bold=1,italic=1,weight=bold,y=1,alpha=0.8,kern=0.5). Line break: /n or \\n. Literal text: \"text\". Tokens: {bat} {batnum} {chg} {temp}. Turn off 2nd when using Clock mode."
+      "title": "Edit Line 1 / Line 2 / Line 3 directly (joined with line breaks; enter - or space in Line 2 to hide it; /n also works inside any line). Leave color= out for true iOS auto dark/light color. Syntax: (text=HH:mm,size=15,color=#FF9500,bgcolor=#000,bold=1,italic=1,weight=bold,y=1,alpha=0.8,kern=0.5). Literal text: \"text\". Tokens: {bat} {batnum} {chg} {temp}. Turn off 2nd when using Clock mode."
     }
   ]
 }

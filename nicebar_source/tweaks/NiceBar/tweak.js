@@ -188,9 +188,34 @@ function makeFont(size, weight, italic) {
 
 // -------------------- Settings --------------------
 
+function isHiddenLineValue(raw) {
+  const trimmed = raw.trim().toLowerCase();
+  return !trimmed || trimmed === '-' || trimmed === 'none' || trimmed === 'off';
+}
+
+function readUserCode() {
+  const rawLines = [pref('line1'), pref('line2'), pref('line3')];
+  const hasLinePref = rawLines.some(v => v !== null && v !== undefined && String(v) !== '');
+  if (hasLinePref) {
+    const active = [];
+    for (let i = 0; i < rawLines.length; i++) {
+      if (rawLines[i] === null || rawLines[i] === undefined) continue;
+      const s = String(rawLines[i]);
+      if (!isHiddenLineValue(s)) active.push(s);
+    }
+    if (active.length) return active.join('\n');
+    return '';
+  }
+  const legacy = pref('code');
+  if (legacy !== null && legacy !== undefined && String(legacy) !== '') {
+    return String(legacy);
+  }
+  return PRESETS.NiceBarX;
+}
+
 function readConfig() {
   const presetName = String(pref('preset') || 'Use Format Code');
-  const customCode = String(pref('code') || '');
+  const customCode = readUserCode();
   const hasPreset =
     presetName !== 'Use Format Code' &&
     presetName !== 'Custom' &&
