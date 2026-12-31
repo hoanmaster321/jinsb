@@ -280,7 +280,10 @@ static BOOL isClockString(NSString *text) {
 %hook STUIStatusBarStringView
 
 - (void)applyStyleAttributes:(id)arg1 {
-    if (![sTrackedTimeViews containsObject:self] && !isClockString(self.text)) {
+    // Two lines are our own string: the style would give time and date the status bar's large font. (The list of
+    // tracked views alone does not tell: it is weak, and in jinsb the object standing for a view can go away before the view.)
+    NSString *text = self.text;
+    if (![sTrackedTimeViews containsObject:self] && !isClockString(text) && !(text && [text rangeOfString:@"\n"].location != NSNotFound)) {
         %orig;
     }
 }

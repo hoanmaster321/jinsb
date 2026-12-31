@@ -398,7 +398,8 @@ static BOOL isClockString(NSString *text) {
 
 - (void)applyStyleAttributes:(id)arg1 {
     UIColor *styleColor = captureAdaptiveColor(arg1);
-    if (sConfig.position == NiceBarPosClock && ([sTrackedTimeViews containsObject:self] || isClockString(self.text))) {
+    NSString *text = self.text;
+    if (sConfig.position == NiceBarPosClock && ([sTrackedTimeViews containsObject:self] || isClockString(text) || (text && [text rangeOfString:@"\n"].location != NSNotFound))) {
         if (styleColor) {
             @try { self.textColor = styleColor; } @catch (__unused NSException *e) {}
         }
