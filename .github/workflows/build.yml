@@ -20,16 +20,16 @@ on:
       runner:
         description: "macOS runner"
         required: false
-        default: "macos-15"
+        default: "macos-26-intel"
         type: choice
         options:
-          - macos-15
-          - macos-15-intel
+          - macos-26-intel
           - macos-26
+          - macos-15
 
 jobs:
   build:
-    runs-on: ${{ github.event.inputs.runner || 'macos-15' }}
+    runs-on: ${{ github.event.inputs.runner || 'macos-26-intel' }}
 
     steps:
       - name: Checkout repository
