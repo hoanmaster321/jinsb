@@ -1,13 +1,13 @@
+#ifndef SECOND_LINE_TWEAK_H
+#define SECOND_LINE_TWEAK_H
+
+@import UIKit;
+
 @interface STUIStatusBarStringView : UILabel
-@property(nonatomic) NSTextAlignment textAlignment;
-@property(nonatomic) CGRect frame;
-- (id)initWithFrame:(CGRect)arg1;
-@property(nonatomic) NSInteger numberOfLines;
+@property (nonatomic) NSTextAlignment textAlignment;
+@property (nonatomic) CGRect frame;
+@property (nonatomic) NSInteger numberOfLines;
+- (instancetype)initWithFrame:(CGRect)frame;
 @end
 
-@interface STUIStatusBarIndicatorAirplaneModeItem : NSObject
-- (NSString *)systemImageNameForUpdate:(id)update;
-- (NSString *)imageNameForUpdate:(id)update;
-- (UIImage *)imageForUpdate:(id)update;
-- (BOOL)isTemplateImage;
-@end
+#endif /* SECOND_LINE_TWEAK_H */

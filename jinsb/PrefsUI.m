@@ -10,17 +10,120 @@
 @property (nonatomic, copy) NSString *tweak;
 @end
 
-@implementation TweakPrefsViewController { NSArray<NSDictionary *> *_rows; }
+@implementation TweakPrefsViewController {
+    NSArray<NSDictionary *> *_rows;
+    UILabel *_previewLabel;
+    NSMutableDictionary<NSString *, NSString *> *_liveText;
+}
 - (instancetype)initWithTweak:(NSString *)tweak {
-    if ((self = [super initWithStyle:UITableViewStyleInsetGrouped])) { _tweak = [tweak copy]; _rows = prefs_schema(tweak) ?: @[]; self.title = tweak; }
+    if ((self = [super initWithStyle:UITableViewStyleInsetGrouped])) {
+        _tweak = [tweak copy];
+        _rows = prefs_schema(tweak) ?: @[];
+        _liveText = [NSMutableDictionary dictionary];
+        self.title = tweak;
+    }
     return self;
 }
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
     self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:T(@"Defaults") style:UIBarButtonItemStylePlain target:self action:@selector(defaults)];
+    if ([_tweak isEqualToString:@"2nd"]) {
+        [self setup2ndPreviewHeader];
+        [self refresh2ndPreview];
+    }
 }
-- (void)defaults { [self.view endEditing:YES]; prefs_reset(_tweak); [self.tableView reloadData]; }
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    [self refresh2ndPreview];
+}
+- (void)viewWillDisappear:(BOOL)animated {
+    [super viewWillDisappear:animated];
+    [self.view endEditing:YES];
+}
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    UIView *header = self.tableView.tableHeaderView;
+    if (header && fabs(header.frame.size.width - self.tableView.bounds.size.width) > 0.5) {
+        CGRect f = header.frame;
+        f.size.width = self.tableView.bounds.size.width;
+        header.frame = f;
+        self.tableView.tableHeaderView = header;
+    }
+}
+- (void)setup2ndPreviewHeader {
+    UIView *container = [[UIView alloc] initWithFrame:CGRectMake(0, 0, self.tableView.bounds.size.width ?: 320, 116)];
+
+    UIView *card = [UIView new];
+    card.translatesAutoresizingMaskIntoConstraints = NO;
+    card.backgroundColor = UIColor.secondarySystemGroupedBackgroundColor;
+    card.layer.cornerRadius = 16;
+    card.layer.cornerCurve = kCACornerCurveContinuous;
+    [container addSubview:card];
+
+    UILabel *caption = [UILabel new];
+    caption.translatesAutoresizingMaskIntoConstraints = NO;
+    caption.text = [T(@"Preview") uppercaseString];
+    caption.font = [UIFont systemFontOfSize:11 weight:UIFontWeightSemibold];
+    caption.textColor = UIColor.secondaryLabelColor;
+    [card addSubview:caption];
+
+    _previewLabel = [UILabel new];
+    _previewLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    _previewLabel.numberOfLines = 2;
+    _previewLabel.textAlignment = NSTextAlignmentCenter;
+    _previewLabel.textColor = UIColor.labelColor;
+    [card addSubview:_previewLabel];
+
+    [NSLayoutConstraint activateConstraints:@[
+        [card.topAnchor constraintEqualToAnchor:container.topAnchor constant:12],
+        [card.bottomAnchor constraintEqualToAnchor:container.bottomAnchor constant:-4],
+        [card.leadingAnchor constraintEqualToAnchor:container.layoutMarginsGuide.leadingAnchor constant:12],
+        [card.trailingAnchor constraintEqualToAnchor:container.layoutMarginsGuide.trailingAnchor constant:-12],
+        [caption.topAnchor constraintEqualToAnchor:card.topAnchor constant:10],
+        [caption.centerXAnchor constraintEqualToAnchor:card.centerXAnchor],
+        [_previewLabel.topAnchor constraintEqualToAnchor:caption.bottomAnchor constant:6],
+        [_previewLabel.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:16],
+        [_previewLabel.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-16],
+        [_previewLabel.bottomAnchor constraintLessThanOrEqualToAnchor:card.bottomAnchor constant:-10],
+    ]];
+
+    self.tableView.tableHeaderView = container;
+}
+- (void)refresh2ndPreview {
+    if (!_previewLabel) return;
+    NSString *rawTime = _liveText[@"timeFormat"].length ? _liveText[@"timeFormat"] : [prefs_get(@"2nd", @"timeFormat") description];
+    NSString *rawDate = _liveText[@"dateFormat"].length ? _liveText[@"dateFormat"] : [prefs_get(@"2nd", @"dateFormat") description];
+    NSString *timeFmt = prefs_normalize_date_format(rawTime.length ? rawTime : @"HH:mm");
+    NSString *dateFmt = prefs_normalize_date_format(rawDate.length ? rawDate : @"E dd/MM/yyyy");
+    CGFloat timeSize = MAX(4.0, [prefs_get(@"2nd", @"timeSize") doubleValue]);
+    CGFloat dateSize = MAX(4.0, [prefs_get(@"2nd", @"dateSize") doubleValue]);
+
+    UIFontWeight weight = UIFontWeightSemibold;
+    switch (rl_pref_choice("2nd", "timeWeight")) {
+        case 0: weight = UIFontWeightRegular; break;
+        case 1: weight = UIFontWeightMedium; break;
+        case 3: weight = UIFontWeightBold; break;
+        default: weight = UIFontWeightSemibold; break;
+    }
+
+    NSDate *now = [NSDate date];
+    NSDateFormatter *f1 = [NSDateFormatter new];
+    f1.dateFormat = timeFmt;
+    NSDateFormatter *f2 = [NSDateFormatter new];
+    f2.dateFormat = dateFmt;
+    f2.locale = [NSLocale autoupdatingCurrentLocale];
+
+    NSString *line1 = [f1 stringFromDate:now] ?: @"";
+    NSString *line2 = [f2 stringFromDate:now] ?: @"";
+
+    NSMutableAttributedString *str = [NSMutableAttributedString new];
+    [str appendAttributedString:[[NSAttributedString alloc] initWithString:line1 attributes:@{ NSFontAttributeName: [UIFont systemFontOfSize:timeSize weight:weight] }]];
+    [str appendAttributedString:[[NSAttributedString alloc] initWithString:@"\n"]];
+    [str appendAttributedString:[[NSAttributedString alloc] initWithString:line2 attributes:@{ NSFontAttributeName: [UIFont systemFontOfSize:dateSize weight:UIFontWeightRegular] }]];
+    _previewLabel.attributedText = str;
+}
+- (void)defaults { [self.view endEditing:YES]; [_liveText removeAllObjects]; prefs_reset(_tweak); [self.tableView reloadData]; [self refresh2ndPreview]; }
 - (NSArray<NSDictionary *> *)settings { return [_rows filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSDictionary *r, id b) { return [r[@"kind"] integerValue] != PrefNote; }]]; }
 - (NSString *)notes { NSMutableArray *a = [NSMutableArray array]; for (NSDictionary *r in _rows) if ([r[@"kind"] integerValue] == PrefNote) [a addObject:T(r[@"title"])]; return [a componentsJoinedByString:@"\n"]; }
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 1; }
@@ -34,7 +137,7 @@ static NSString *number_text(double v, double step) { return step >= 1 ? [NSStri
     __weak typeof(self) me = self; NSString *tweak = _tweak;
     if (kind == PrefSwitch) {
         UISwitch *sw = [UISwitch new]; sw.on = [value boolValue];
-        [sw addAction:[UIAction actionWithHandler:^(UIAction *a) { prefs_set(tweak, key, @(((UISwitch *)a.sender).on)); }] forControlEvents:UIControlEventValueChanged];
+        [sw addAction:[UIAction actionWithHandler:^(UIAction *a) { prefs_set(tweak, key, @(((UISwitch *)a.sender).on)); [me refresh2ndPreview]; }] forControlEvents:UIControlEventValueChanged];
         cell.accessoryView = sw;
     } else if (kind == PrefSlider) {
         // title and value on the first line, the slider under them
@@ -47,7 +150,7 @@ static NSString *number_text(double v, double step) { return step >= 1 ? [NSStri
         slider.minimumValue = lo; slider.maximumValue = hi; slider.value = [value doubleValue];
         [slider addAction:[UIAction actionWithHandler:^(UIAction *a) { UISlider *s = a.sender; double v = round(s.value / step) * step; v = MIN(hi, MAX(lo, v));
             if (fabs(v - [prefs_get(tweak, key) doubleValue]) < 1e-6) return;
-            shown.text = number_text(v, step); prefs_set(tweak, key, @(v)); }] forControlEvents:UIControlEventValueChanged];
+            shown.text = number_text(v, step); prefs_set(tweak, key, @(v)); [me refresh2ndPreview]; }] forControlEvents:UIControlEventValueChanged];
         [slider addAction:[UIAction actionWithHandler:^(UIAction *a) { UISlider *s = a.sender; [s setValue:[prefs_get(tweak, key) doubleValue] animated:YES]; }] forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside];
         UIStackView *top = [[UIStackView alloc] initWithArrangedSubviews:@[title, shown]]; top.spacing = 8;
         UIStackView *all = [[UIStackView alloc] initWithArrangedSubviews:@[top, slider]]; all.axis = UILayoutConstraintAxisVertical; all.spacing = 6; all.translatesAutoresizingMaskIntoConstraints = NO;
@@ -57,15 +160,30 @@ static NSString *number_text(double v, double step) { return step >= 1 ? [NSStri
     } else if (kind == PrefText) {
         UITextField *field = [[UITextField alloc] initWithFrame:CGRectMake(0, 0, 190, 34)]; field.text = [value description]; field.placeholder = [r[@"default"] description];
         field.textAlignment = NSTextAlignmentRight; field.autocorrectionType = UITextAutocorrectionTypeNo; field.autocapitalizationType = UITextAutocapitalizationTypeNone; field.spellCheckingType = UITextSpellCheckingTypeNo;
+        field.smartQuotesType = UITextSmartQuotesTypeNo; field.smartDashesType = UITextSmartDashesTypeNo; field.smartInsertDeleteType = UITextInsertDeleteTypeNo;
         field.returnKeyType = UIReturnKeyDone; field.clearButtonMode = UITextFieldViewModeWhileEditing; field.delegate = self; field.textColor = UIColor.secondaryLabelColor;
-        [field addAction:[UIAction actionWithHandler:^(UIAction *a) { UITextField *f = a.sender; prefs_set(tweak, key, f.text.length ? f.text : nil); if (!f.text.length) f.text = [prefs_get(tweak, key) description]; }] forControlEvents:UIControlEventEditingDidEnd];
+        [field addAction:[UIAction actionWithHandler:^(UIAction *a) {
+            UITextField *f = a.sender;
+            TweakPrefsViewController *strong = me;
+            if (!strong) return;
+            strong->_liveText[key] = f.text ?: @"";
+            [strong refresh2ndPreview];
+        }] forControlEvents:UIControlEventEditingChanged];
+        [field addAction:[UIAction actionWithHandler:^(UIAction *a) {
+            UITextField *f = a.sender;
+            TweakPrefsViewController *strong = me;
+            if (strong) [strong->_liveText removeObjectForKey:key];
+            prefs_set(tweak, key, f.text.length ? f.text : nil);
+            if (!f.text.length) f.text = [prefs_get(tweak, key) description];
+            [strong refresh2ndPreview];
+        }] forControlEvents:UIControlEventEditingDidEnd];
         cell.accessoryView = field;
     } else if (kind == PrefChoice) {
         // a pop-up button: the options as a menu, the chosen one as its title
         NSMutableArray *items = [NSMutableArray array]; NSString *now = [value description];
         UIButtonConfiguration *conf = [UIButtonConfiguration plainButtonConfiguration]; conf.contentInsets = NSDirectionalEdgeInsetsMake(6, 6, 6, 0);
         UIButton *button = [UIButton buttonWithConfiguration:conf primaryAction:nil];
-        for (NSString *option in r[@"options"]) { UIAction *a = [UIAction actionWithTitle:T(option) image:nil identifier:nil handler:^(UIAction *act) { prefs_set(tweak, key, option); [me.tableView reloadData]; }];
+        for (NSString *option in r[@"options"]) { UIAction *a = [UIAction actionWithTitle:T(option) image:nil identifier:nil handler:^(UIAction *act) { prefs_set(tweak, key, option); [me.tableView reloadData]; [me refresh2ndPreview]; }];
             a.state = [option isEqualToString:now] ? UIMenuElementStateOn : UIMenuElementStateOff; [items addObject:a]; }
         button.menu = [UIMenu menuWithChildren:items]; button.showsMenuAsPrimaryAction = YES; button.changesSelectionAsPrimaryAction = YES;
         [button sizeToFit]; CGRect f = button.frame; f.size.width = MIN(MAX(f.size.width, 60), 220); f.size.height = 36; button.frame = f;

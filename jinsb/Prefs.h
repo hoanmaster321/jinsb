@@ -12,6 +12,10 @@ void prefs_set(NSString *tweak, NSString *key, id value);    // nil = back to th
 void prefs_reset(NSString *tweak);
 void prefs_keep_copy(void);                                 // once, before anything reads a setting
 
+// Converts double-quoted literal segments ("..." or curly quotes) in a date format pattern
+// into UTS #35 single-quoted literals ('...') understood by NSDateFormatter. Idempotent.
+NSString *prefs_normalize_date_format(NSString *format);
+
 // for the tweaks (declared again in RLTweak.h)
 id   rl_pref(const char *tweak, const char *key);
 BOOL rl_pref_bool(const char *tweak, const char *key);

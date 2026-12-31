@@ -1,112 +1,278 @@
 @import UIKit;
 #import "Tweak.h"
 
-// Default settings
-static NSString *hour = @"HH:mm";
-static NSString *date = @"E dd/MM/yyyy";
-static CGFloat fontSize1 = 15.0;
-static CGFloat fontSize2 = 8.0;
-static CGFloat timeWeight = 0.3;         // UIFontWeightSemibold
+#pragma mark - Configuration & State
 
-// Weak references to time views for refresh
-static NSHashTable *trackedTimeViews = nil;
-static NSString *lastPlain = nil;   // last rendered text; skip redundant relayout
+#define SECOND_LINE_MIN_FONT_SIZE     4.0
+#define SECOND_LINE_DEFAULT_TIME_SIZE 15.0
+#define SECOND_LINE_DEFAULT_DATE_SIZE 8.0
+
+static NSString *const kDefaultTimeFormat = @"HH:mm";
+static NSString *const kDefaultDateFormat = @"E dd/MM/yyyy";
+
+typedef struct {
+    CGFloat timeFontSize;
+    CGFloat dateFontSize;
+    UIFontWeight timeFontWeight;
+} SecondLineStyle;
+
+static NSString *sTimeFormat = @"HH:mm";
+static NSString *sDateFormat = @"E dd/MM/yyyy";
+static SecondLineStyle sStyle = {
+    .timeFontSize   = SECOND_LINE_DEFAULT_TIME_SIZE,
+    .dateFontSize   = SECOND_LINE_DEFAULT_DATE_SIZE,
+    .timeFontWeight = 0.3, // UIFontWeightSemibold
+};
+
+static NSDateFormatter *sTimeFormatter = nil;
+static NSDateFormatter *sDateFormatter = nil;
+static NSString *sCachedTimePattern = nil;
+static NSString *sCachedDatePattern = nil;
+
+static NSHashTable<STUIStatusBarStringView *> *sTrackedTimeViews = nil;
+static NSString *sLastRenderedPlainText = nil;
+static dispatch_source_t sRefreshTimer = nil;
+
+#pragma mark - Date Format Normalization
+
+static BOOL isDoubleQuoteChar(unichar c) {
+    return c == '"' || c == 0x201C || c == 0x201D || c == 0x201E;
+}
+
+static void appendQuotedLiteral(NSMutableString *out, NSString *literal, BOOL *lastClosedLiteral) {
+    if (!literal.length) return;
+    if (*lastClosedLiteral && out.length > 0) {
+        [out deleteCharactersInRange:NSMakeRange(out.length - 1, 1)];
+    } else {
+        [out appendString:@"'"];
+    }
+    [out appendString:literal];
+    [out appendString:@"'"];
+    *lastClosedLiteral = YES;
+}
+
+// Converts double-quoted literal text ("..." or smart quotes) into UTS #35 single-quoted
+// literals ('...') so NSDateFormatter renders arbitrary custom text verbatim. Idempotent.
+static NSString *normalizeDateFormat(NSString *format) {
+    if (!format.length) return format;
+
+    NSUInteger len = format.length;
+    NSMutableString *out = [NSMutableString stringWithCapacity:len + 8];
+    BOOL inSingleQuote = NO;
+    BOOL lastClosedLiteral = NO;
+
+    for (NSUInteger i = 0; i < len; i++) {
+        unichar c = [format characterAtIndex:i];
+
+        if (inSingleQuote) {
+            [out appendString:[format substringWithRange:NSMakeRange(i, 1)]];
+            if (c == '\'') {
+                if (i + 1 < len && [format characterAtIndex:i + 1] == '\'') {
+                    [out appendString:@"'"];
+                    i++;
+                } else {
+                    inSingleQuote = NO;
+                    lastClosedLiteral = YES;
+                }
+            }
+            continue;
+        }
+
+        if (c == '\'') {
+            if (i + 1 < len && [format characterAtIndex:i + 1] == '\'') {
+                if (lastClosedLiteral && out.length > 0) {
+                    [out deleteCharactersInRange:NSMakeRange(out.length - 1, 1)];
+                    [out appendString:@"'''"];
+                } else {
+                    [out appendString:@"''"];
+                }
+                i++;
+            } else {
+                if (lastClosedLiteral && out.length > 0) {
+                    [out deleteCharactersInRange:NSMakeRange(out.length - 1, 1)];
+                } else {
+                    [out appendString:@"'"];
+                }
+                inSingleQuote = YES;
+                lastClosedLiteral = NO;
+            }
+            continue;
+        }
+
+        if (isDoubleQuoteChar(c)) {
+            NSMutableString *literal = [NSMutableString string];
+            i++;
+            while (i < len) {
+                unichar ch = [format characterAtIndex:i];
+                if (ch == '\\' && i + 1 < len) {
+                    unichar next = [format characterAtIndex:i + 1];
+                    if (isDoubleQuoteChar(next) || next == '\\') {
+                        [literal appendString:[format substringWithRange:NSMakeRange(i + 1, 1)]];
+                        i += 2;
+                        continue;
+                    }
+                }
+                if (isDoubleQuoteChar(ch)) break;
+                if (ch == '\'') {
+                    [literal appendString:@"''"];
+                } else {
+                    [literal appendString:[format substringWithRange:NSMakeRange(i, 1)]];
+                }
+                i++;
+            }
+            appendQuotedLiteral(out, literal, &lastClosedLiteral);
+            continue;
+        }
+
+        [out appendString:[format substringWithRange:NSMakeRange(i, 1)]];
+        lastClosedLiteral = NO;
+    }
+
+    return out;
+}
+
+#pragma mark - Preferences
 
 #ifdef RL_TWEAK_H
-// jinsb: the settings are edited in the app's "Tweaks" tab and read here before every rebuild of the string.
 static void loadSettings(void) {
-    NSString *t = rl_pref_string("2nd", "timeFormat"), *d = rl_pref_string("2nd", "dateFormat");
-    if (t.length) hour = t;
-    if (d.length) date = d;
-    double s1 = rl_pref_double("2nd", "timeSize"), s2 = rl_pref_double("2nd", "dateSize");
-    if (s1 >= 4) fontSize1 = s1;
-    if (s2 >= 4) fontSize2 = s2;
+    NSString *rawTime = rl_pref_string("2nd", "timeFormat");
+    NSString *rawDate = rl_pref_string("2nd", "dateFormat");
+    sTimeFormat = rawTime.length ? normalizeDateFormat(rawTime) : kDefaultTimeFormat;
+    sDateFormat = rawDate.length ? normalizeDateFormat(rawDate) : kDefaultDateFormat;
+
+    double timeSize = rl_pref_double("2nd", "timeSize");
+    double dateSize = rl_pref_double("2nd", "dateSize");
+    sStyle.timeFontSize = (timeSize >= SECOND_LINE_MIN_FONT_SIZE) ? (CGFloat)timeSize : SECOND_LINE_DEFAULT_TIME_SIZE;
+    sStyle.dateFontSize = (dateSize >= SECOND_LINE_MIN_FONT_SIZE) ? (CGFloat)dateSize : SECOND_LINE_DEFAULT_DATE_SIZE;
+
     switch (rl_pref_choice("2nd", "timeWeight")) {
-        case 0: timeWeight = UIFontWeightRegular; break;
-        case 1: timeWeight = UIFontWeightMedium; break;
-        case 3: timeWeight = UIFontWeightBold; break;
-        default: timeWeight = UIFontWeightSemibold; break;
+        case 0:  sStyle.timeFontWeight = UIFontWeightRegular;  break;
+        case 1:  sStyle.timeFontWeight = UIFontWeightMedium;   break;
+        case 3:  sStyle.timeFontWeight = UIFontWeightBold;     break;
+        default: sStyle.timeFontWeight = UIFontWeightSemibold; break;
     }
 }
 #else
-static void loadSettings(void) {}
+static void loadSettings(void) {
+    sTimeFormat = normalizeDateFormat(sTimeFormat ?: kDefaultTimeFormat);
+    sDateFormat = normalizeDateFormat(sDateFormat ?: kDefaultDateFormat);
+}
 #endif
 
-static NSAttributedString *buildTimeString(void) {
-    NSMutableAttributedString *finalString = [[NSMutableAttributedString alloc] init];
-    loadSettings();
+#pragma mark - Formatting
 
-    NSDateFormatter *formatter1 = [[NSDateFormatter alloc] init];
-    [formatter1 setDateFormat:hour];
-    UIFont *font1 = [UIFont systemFontOfSize:fontSize1 weight:timeWeight];
-    [finalString appendAttributedString:[[NSAttributedString alloc] initWithString:[formatter1 stringFromDate:[NSDate date]] attributes:@{NSFontAttributeName: font1}]];
+static void ensureFormatters(void) {
+    if (!sTimeFormatter) {
+        sTimeFormatter = [[NSDateFormatter alloc] init];
+    }
+    if (![sCachedTimePattern isEqualToString:sTimeFormat]) {
+        sCachedTimePattern = [sTimeFormat copy];
+        sTimeFormatter.dateFormat = sCachedTimePattern;
+    }
 
-    [finalString appendAttributedString:[[NSAttributedString alloc] initWithString:@"\n"]];
-
-    NSDateFormatter *formatter2 = [[NSDateFormatter alloc] init];
-    [formatter2 setDateFormat:date];
-    [formatter2 setLocale:[NSLocale autoupdatingCurrentLocale]];
-    UIFont *font2 = [UIFont systemFontOfSize:fontSize2 weight:UIFontWeightRegular];
-    [finalString appendAttributedString:[[NSAttributedString alloc] initWithString:[formatter2 stringFromDate:[NSDate date]] attributes:@{NSFontAttributeName: font2}]];
-
-    return finalString;
+    if (!sDateFormatter) {
+        sDateFormatter = [[NSDateFormatter alloc] init];
+        sDateFormatter.locale = [NSLocale autoupdatingCurrentLocale];
+    }
+    if (![sCachedDatePattern isEqualToString:sDateFormat]) {
+        sCachedDatePattern = [sDateFormat copy];
+        sDateFormatter.dateFormat = sCachedDatePattern;
+    }
 }
 
-static void refreshTrackedViews(void) {
-    NSAttributedString *str = buildTimeString();
-    for (STUIStatusBarStringView *view in trackedTimeViews) {
+static void formatStatusLines(NSString *__autoreleasing *outTime, NSString *__autoreleasing *outDate) {
+    loadSettings();
+    ensureFormatters();
+
+    NSDate *now = [NSDate date];
+    *outTime = [sTimeFormatter stringFromDate:now] ?: @"";
+    *outDate = [sDateFormatter stringFromDate:now] ?: @"";
+}
+
+static NSAttributedString *attributedStringForLines(NSString *timeLine, NSString *dateLine) {
+    UIFont *timeFont = [UIFont systemFontOfSize:sStyle.timeFontSize weight:sStyle.timeFontWeight];
+    UIFont *dateFont = [UIFont systemFontOfSize:sStyle.dateFontSize weight:UIFontWeightRegular];
+
+    NSMutableAttributedString *result = [[NSMutableAttributedString alloc] init];
+    [result appendAttributedString:[[NSAttributedString alloc] initWithString:timeLine attributes:@{ NSFontAttributeName: timeFont }]];
+    [result appendAttributedString:[[NSAttributedString alloc] initWithString:@"\n"]];
+    [result appendAttributedString:[[NSAttributedString alloc] initWithString:dateLine attributes:@{ NSFontAttributeName: dateFont }]];
+    return result;
+}
+
+static NSAttributedString *buildTimeString(void) {
+    NSString *timeLine = nil;
+    NSString *dateLine = nil;
+    formatStatusLines(&timeLine, &dateLine);
+    return attributedStringForLines(timeLine, dateLine);
+}
+
+#pragma mark - View Refresh & Timer
+
+static void applyFormattedStringToViews(NSAttributedString *attributed) {
+    for (STUIStatusBarStringView *view in sTrackedTimeViews) {
         if (view.window || view.superview) {
-            view.numberOfLines = 2;                       // keep 2-line layout so the date isn't clipped
+            view.numberOfLines = 2;
             view.textAlignment = NSTextAlignmentCenter;
-            view.attributedText = str;
+            view.attributedText = attributed;
         }
     }
 }
 
-// Ticks every second but only rebuilds/relayouts when the minute string actually changes.
+// Evaluates plain strings locally every second (zero SpringBoard IPC when unchanged)
+// and updates tracked status bar views only when rendered text or settings change.
 static void tickRefresh(void) {
-    NSString *nowPlain = buildTimeString().string;
-    if (lastPlain && [nowPlain isEqualToString:lastPlain]) return;
-    lastPlain = nowPlain;
-    refreshTrackedViews();
+    NSString *timeLine = nil;
+    NSString *dateLine = nil;
+    formatStatusLines(&timeLine, &dateLine);
+
+    NSString *plain = [NSString stringWithFormat:@"%@\n%@", timeLine, dateLine];
+    if (sLastRenderedPlainText && [plain isEqualToString:sLastRenderedPlainText]) return;
+
+    sLastRenderedPlainText = plain;
+    applyFormattedStringToViews(attributedStringForLines(timeLine, dateLine));
 }
 
-// GCD dispatch-source timer on the main queue: fires in ALL run-loop modes. An NSTimer in the
-// default mode stays silent while SpringBoard's main loop idles in another mode -> the clock
-// froze until a swipe forced a re-layout. This does not.
-static dispatch_source_t timeRefreshTimer = nil;
+// GCD timer on the main/tweak queue: fires across all run-loop modes so the clock
+// stays live even while SpringBoard's run loop is tracking gestures or idling.
 static void startRefreshTimer(void) {
-    if (timeRefreshTimer) return;
-    timeRefreshTimer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
-    dispatch_source_set_timer(timeRefreshTimer, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1 * NSEC_PER_SEC)),
-                              (uint64_t)(1.0 * NSEC_PER_SEC), (uint64_t)(0.2 * NSEC_PER_SEC));
-    dispatch_source_set_event_handler(timeRefreshTimer, ^{ tickRefresh(); });
-    dispatch_resume(timeRefreshTimer);
+    if (sRefreshTimer) return;
+    sRefreshTimer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
+    dispatch_source_set_timer(sRefreshTimer,
+                              dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1 * NSEC_PER_SEC)),
+                              (uint64_t)(1.0 * NSEC_PER_SEC),
+                              (uint64_t)(0.2 * NSEC_PER_SEC));
+    dispatch_source_set_event_handler(sRefreshTimer, ^{ tickRefresh(); });
+    dispatch_resume(sRefreshTimer);
 }
 
-#pragma mark - Time display
+#pragma mark - Clock Detection & Hooks
 
-@class STUIStatusBarStringView;
-// the clock view shows time + date on two lines and is remembered for the minute refresh
 static void applyTimeString(STUIStatusBarStringView *view) {
     @autoreleasepool {
         view.textAlignment = NSTextAlignmentCenter;
         view.numberOfLines = 2;
         view.attributedText = buildTimeString();
 
-        if (!trackedTimeViews)
-            trackedTimeViews = [NSHashTable weakObjectsHashTable];
-        [trackedTimeViews addObject:view];
+        if (!sTrackedTimeViews) {
+            sTrackedTimeViews = [NSHashTable weakObjectsHashTable];
+        }
+        [sTrackedTimeViews addObject:view];
     }
 }
 
-// The short time as the status bar writes it: "17:48", "5:48 PM" and, by region, "17.48" (Italy, Finland,
-// Indonesia, ...), with seconds when another tool added them ("7.40.55 PM"). Nothing else may be in the text, so that a speed ("1.25 MB/s") is not taken for a clock.
-static BOOL isClock(NSString *text) {
+// Matches status bar clock strings across locales ("17:48", "5:48 PM", "17.48",
+// "7.40.55 PM") while rejecting unrelated strings such as network speeds ("1.25 MB/s").
+static BOOL isClockString(NSString *text) {
     if (text.length < 4 || text.length > 20) return NO;
-    static NSRegularExpression *re; static dispatch_once_t once;
-    dispatch_once(&once, ^{ re = [NSRegularExpression regularExpressionWithPattern:@"^[\\p{L}.\\p{Z}]{0,8}\\d{1,2}[:.]\\d{2}([:.]\\d{2})?[\\p{L}.\\p{Z}]{0,8}$" options:0 error:nil]; });
-    return [re numberOfMatchesInString:text options:0 range:NSMakeRange(0, text.length)] > 0;
+    static NSRegularExpression *clockRegex = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        clockRegex = [NSRegularExpression regularExpressionWithPattern:@"^[\\p{L}.\\p{Z}]{0,8}\\d{1,2}[:.]\\d{2}([:.]\\d{2})?[\\p{L}.\\p{Z}]{0,8}$"
+                                                               options:0
+                                                                 error:nil];
+    });
+    return [clockRegex numberOfMatchesInString:text options:0 range:NSMakeRange(0, text.length)] > 0;
 }
 
 %group TimeDisplay
@@ -114,25 +280,23 @@ static BOOL isClock(NSString *text) {
 %hook STUIStatusBarStringView
 
 - (void)applyStyleAttributes:(id)arg1 {
-    if (![trackedTimeViews containsObject:self] && !isClock(self.text)) {
+    if (![sTrackedTimeViews containsObject:self] && !isClockString(self.text)) {
         %orig;
     }
 }
 
 - (void)setText:(NSString *)text {
-    if (isClock(text)) {
+    if (isClockString(text)) {
         applyTimeString(self);
     } else {
         %orig(text);
     }
 }
 
-// iOS 27.1 (iPhone Duo, the vertical status column of the cover display): the clock is not set with setText: any
-// more but with an attributed string (the short time with a tracking attribute). Our own two-line string comes
-// through here too (applyTimeString sets attributedText) and must pass.
+// iOS 27.1+ (e.g. iPhone Duo cover display): status bar clock is assigned via
+// attributed string rather than setText:. Our own 2-line attributedText passes through.
 - (void)setAttributedText:(NSAttributedString *)text {
-    NSString *plain = text.string;
-    if (isClock(plain)) {
+    if (isClockString(text.string)) {
         applyTimeString(self);
     } else {
         %orig(text);
@@ -157,6 +321,9 @@ static BOOL isClock(NSString *text) {
         startRefreshTimer();
     });
 #ifdef RL_TWEAK_H
-    rl_pref_changed("2nd", ^{ lastPlain = nil; tickRefresh(); });
+    rl_pref_changed("2nd", ^{
+        sLastRenderedPlainText = nil;
+        tickRefresh();
+    });
 #endif
 }

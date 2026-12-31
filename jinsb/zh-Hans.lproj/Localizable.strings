@@ -62,7 +62,8 @@
 "Medium" = "中等";
 "Semibold" = "半粗";
 "Bold" = "粗体";
-"Formats use the Unicode date patterns: HH:mm, h:mm a, E dd/MM/yyyy, EEEE d MMM, ..." = "格式使用 Unicode 日期模式：HH:mm、h:mm a、E dd/MM/yyyy、EEEE d MMM 等。";
+"Preview" = "预览";
+"Formats use Unicode date patterns (HH:mm, h:mm a, E dd/MM/yyyy, EEEE d MMM). Wrap custom text in quotes, e.g. HH:mm \"VN\" or \"Hi\" E dd/MM." = "格式使用 Unicode 日期模式（HH:mm、h:mm a、E dd/MM/yyyy、EEEE d MMM）。自定义文字请用引号包裹，例如 HH:mm \"VN\" 或 \"Hi\" E dd/MM。";
 "Layout" = "布局";
 "Automatic" = "自动";
 "Beside the bell" = "铃铛旁边";

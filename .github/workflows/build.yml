@@ -1,0 +1,110 @@
+name: Build jinsb IPA
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      bundle_id:
+        description: "Product bundle identifier"
+        required: false
+        default: "com.34306.jinsb"
+      configuration:
+        description: "Build configuration"
+        required: false
+        default: "Release"
+        type: choice
+        options:
+          - Release
+          - Debug
+
+jobs:
+  build:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select latest Xcode
+        shell: zsh {0}
+        run: |
+          set -e
+          LATEST_XCODE=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
+          echo "Using Xcode: $LATEST_XCODE"
+          sudo xcode-select -s "$LATEST_XCODE/Contents/Developer"
+          xcodebuild -version
+          SDK_VER=$(xcrun --sdk iphoneos --show-sdk-version)
+          echo "iOS SDK: $SDK_VER"
+          echo "SDK_VER=$SDK_VER" >> "$GITHUB_ENV"
+
+      - name: Rebuild 2nd tweak assembly from Tweak.x
+        shell: zsh {0}
+        run: |
+          set -e
+          git clone --depth 1 https://github.com/theos/logos.git /tmp/theos
+          THEOS=/tmp/theos zsh tools/add_tweak.sh tweak_sources/2nd
+
+      - name: Generate built-in source
+        shell: zsh {0}
+        run: |
+          set -e
+          python3 tools/make_source.py source --inline jinsb/default_source.json
+
+      - name: Build jinsb.app (arm64e)
+        shell: zsh {0}
+        env:
+          CFG: ${{ github.event.inputs.configuration || 'Release' }}
+          BID: ${{ github.event.inputs.bundle_id || 'com.34306.jinsb' }}
+        run: |
+          set -e
+          xcodebuild \
+            -project jinsb.xcodeproj \
+            -scheme jinsb \
+            -configuration "$CFG" \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            ARCHS=arm64e \
+            ONLY_ACTIVE_ARCH=NO \
+            IPHONEOS_DEPLOYMENT_TARGET="$SDK_VER" \
+            PRODUCT_BUNDLE_IDENTIFIER="$BID" \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package universal arm64e + arm64e.x1 IPA
+        shell: zsh {0}
+        env:
+          CFG: ${{ github.event.inputs.configuration || 'Release' }}
+        run: |
+          set -e
+          APP="build/Build/Products/${CFG}-iphoneos/jinsb.app"
+          rm -rf dist jinsb.ipa
+          mkdir -p dist/Payload
+          cp -R "$APP" dist/Payload/jinsb.app
+          BIN="dist/Payload/jinsb.app/jinsb"
+          cp "$BIN" /tmp/jinsb.arm64e
+          cp "$BIN" /tmp/jinsb.x1
+          python3 - /tmp/jinsb.x1 <<'PY'
+          import sys, struct
+          p = sys.argv[1]
+          d = bytearray(open(p, 'rb').read())
+          assert struct.unpack_from('<II', d, 0) == (0xfeedfacf, 0x100000c), 'not a thin arm64 Mach-O'
+          sub = struct.unpack_from('<I', d, 8)[0]
+          assert (sub & 0xffffff) == 2, 'not arm64e'
+          struct.pack_into('<I', d, 8, (sub & 0xff000000) | 12)
+          open(p, 'wb').write(d)
+          PY
+          lipo -create /tmp/jinsb.arm64e /tmp/jinsb.x1 -output "$BIN"
+          rm -f /tmp/jinsb.arm64e /tmp/jinsb.x1
+          echo "Binary architectures: $(lipo -archs "$BIN")"
+          (cd dist && zip -qry ../jinsb.ipa Payload)
+          ls -lh jinsb.ipa
+
+      - name: Upload jinsb.ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: jinsb-ipa
+          path: jinsb.ipa
+          if-no-files-found: error

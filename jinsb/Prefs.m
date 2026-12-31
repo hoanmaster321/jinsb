@@ -7,6 +7,7 @@
 #import "Prefs.h"
 #import "Bridge.h"
 #import "Sources.h"
+#include <string.h>
 NSArray<NSString *> *jinsb_cylinder_options(void);     // Cylinder/CylinderDriver.m
 
 static NSDictionary *row(NSString *key, NSString *title, PrefKind kind, id def, NSDictionary *more) {
@@ -29,7 +30,7 @@ static NSDictionary<NSString *, NSArray<NSDictionary *> *> *Schema(void) {
             SL(@"timeSize", @"Time size", 15, 8, 24, 0.5),
             SL(@"dateSize", @"Date size", 8, 5, 16, 0.5),
             CH(@"timeWeight", @"Time weight", @"Semibold", @"Regular", @"Medium", @"Semibold", @"Bold"),
-            NOTE(@"Formats use the Unicode date patterns: HH:mm, h:mm a, E dd/MM/yyyy, EEEE d MMM, ..."),
+            NOTE(@"Formats use Unicode date patterns (HH:mm, h:mm a, E dd/MM/yyyy, EEEE d MMM). Wrap custom text in quotes, e.g. HH:mm \"VN\" or \"Hi\" E dd/MM."),
         ],
         @"NetHUD": @[
             CH(@"form", @"Layout", @"Automatic", @"Automatic", @"Beside the bell", @"One line at the top"),
@@ -95,11 +96,114 @@ void prefs_reset(NSString *tweak) {
     notify(tweak);
 }
 
+static BOOL is_double_quote(unichar c) {
+    return c == '"' || c == 0x201C || c == 0x201D || c == 0x201E;
+}
+
+static void append_quoted_literal(NSMutableString *out, NSString *literal, BOOL *lastClosedLiteral) {
+    if (!literal.length) return;
+    if (*lastClosedLiteral && out.length > 0) {
+        // Merge with the immediately preceding single-quoted literal so adjacent
+        // literals ("foo""bar" or 'foo'"bar") do not form an escaped apostrophe ('').
+        [out deleteCharactersInRange:NSMakeRange(out.length - 1, 1)];
+    } else {
+        [out appendString:@"'"];
+    }
+    [out appendString:literal];
+    [out appendString:@"'"];
+    *lastClosedLiteral = YES;
+}
+
+NSString *prefs_normalize_date_format(NSString *format) {
+    if (!format.length) return format;
+
+    NSUInteger len = format.length;
+    NSMutableString *out = [NSMutableString stringWithCapacity:len + 8];
+    BOOL inSingleQuote = NO;
+    BOOL lastClosedLiteral = NO;
+
+    for (NSUInteger i = 0; i < len; i++) {
+        unichar c = [format characterAtIndex:i];
+
+        if (inSingleQuote) {
+            [out appendString:[format substringWithRange:NSMakeRange(i, 1)]];
+            if (c == '\'') {
+                if (i + 1 < len && [format characterAtIndex:i + 1] == '\'') {
+                    [out appendString:@"'"];
+                    i++;
+                } else {
+                    inSingleQuote = NO;
+                    lastClosedLiteral = YES;
+                }
+            }
+            continue;
+        }
+
+        if (c == '\'') {
+            if (i + 1 < len && [format characterAtIndex:i + 1] == '\'') {
+                if (lastClosedLiteral && out.length > 0) {
+                    [out deleteCharactersInRange:NSMakeRange(out.length - 1, 1)];
+                    [out appendString:@"'''"];
+                } else {
+                    [out appendString:@"''"];
+                }
+                i++;
+            } else {
+                if (lastClosedLiteral && out.length > 0) {
+                    [out deleteCharactersInRange:NSMakeRange(out.length - 1, 1)];
+                } else {
+                    [out appendString:@"'"];
+                }
+                inSingleQuote = YES;
+                lastClosedLiteral = NO;
+            }
+            continue;
+        }
+
+        if (is_double_quote(c)) {
+            NSMutableString *literal = [NSMutableString string];
+            i++;
+            while (i < len) {
+                unichar ch = [format characterAtIndex:i];
+                if (ch == '\\' && i + 1 < len) {
+                    unichar next = [format characterAtIndex:i + 1];
+                    if (is_double_quote(next) || next == '\\') {
+                        [literal appendString:[format substringWithRange:NSMakeRange(i + 1, 1)]];
+                        i += 2;
+                        continue;
+                    }
+                }
+                if (is_double_quote(ch)) break;
+                if (ch == '\'') {
+                    [literal appendString:@"''"];
+                } else {
+                    [literal appendString:[format substringWithRange:NSMakeRange(i, 1)]];
+                }
+                i++;
+            }
+            append_quoted_literal(out, literal, &lastClosedLiteral);
+            continue;
+        }
+
+        [out appendString:[format substringWithRange:NSMakeRange(i, 1)]];
+        lastClosedLiteral = NO;
+    }
+
+    return out;
+}
+
 // ---- what a tweak asks (RLTweak.h) ----
 id rl_pref(const char *tweak, const char *key) { return tweak && key ? prefs_get(@(tweak), @(key)) : nil; }
 BOOL rl_pref_bool(const char *tweak, const char *key) { id v = rl_pref(tweak, key); return [v respondsToSelector:@selector(boolValue)] ? [v boolValue] : NO; }
 double rl_pref_double(const char *tweak, const char *key) { id v = rl_pref(tweak, key); return [v respondsToSelector:@selector(doubleValue)] ? [v doubleValue] : 0; }
-NSString *rl_pref_string(const char *tweak, const char *key) { id v = rl_pref(tweak, key); return [v isKindOfClass:NSString.class] ? v : [v description]; }
+NSString *rl_pref_string(const char *tweak, const char *key) {
+    id v = rl_pref(tweak, key);
+    NSString *s = [v isKindOfClass:NSString.class] ? v : [v description];
+    if (s.length && tweak && key && !strcmp(tweak, "2nd") && (!strcmp(key, "timeFormat") || !strcmp(key, "dateFormat"))) {
+        return prefs_normalize_date_format(s);
+    }
+    return s;
+}
 // the position of a choice among its options (0 = the first), -1 if the stored text is none of them
 int rl_pref_choice(const char *tweak, const char *key) {
     if (!tweak || !key) return -1;
