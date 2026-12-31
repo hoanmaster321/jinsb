@@ -7,6 +7,10 @@
 #import "Prefs.h"
 #import "Bridge.h"
 #import "Sources.h"
+#include <ifaddrs.h>
+#include <mach/mach.h>
+#include <mach/mach_host.h>
+#include <net/if.h>
 #include <string.h>
 NSArray<NSString *> *jinsb_cylinder_options(void);     // Cylinder/CylinderDriver.m
 
@@ -31,6 +35,21 @@ static NSDictionary<NSString *, NSArray<NSDictionary *> *> *Schema(void) {
             SL(@"dateSize", @"Date size", 8, 5, 16, 0.5),
             CH(@"timeWeight", @"Time weight", @"Semibold", @"Regular", @"Medium", @"Semibold", @"Bold"),
             NOTE(@"Formats use Unicode date patterns (HH:mm, h:mm a, E dd/MM/yyyy, EEEE d MMM). Wrap custom text in quotes, e.g. HH:mm \"VN\" or \"Hi\" E dd/MM."),
+        ],
+        @"NiceBar": @[
+            TX(@"line1Format", @"Line 1 format", @"HH:mm"),
+            SW(@"showLine2", @"Show second line", YES),
+            TX(@"line2Format", @"Line 2 format", @"E dd/MM · {bat}{chg}"),
+            SL(@"line1Size", @"Line 1 size", 14.5, 8, 24, 0.5),
+            SL(@"line2Size", @"Line 2 size", 8.5, 5, 16, 0.5),
+            CH(@"line1Weight", @"Line 1 weight", @"Semibold", @"Regular", @"Medium", @"Semibold", @"Bold", @"Heavy"),
+            CH(@"line2Weight", @"Line 2 weight", @"Medium", @"Regular", @"Medium", @"Semibold", @"Bold", @"Heavy"),
+            TX(@"line1Color", @"Line 1 color", @"auto"),
+            TX(@"line2Color", @"Line 2 color", @"auto"),
+            SL(@"lineSpacing", @"Line spacing", 0, -3, 6, 0.5),
+            SL(@"offsetY", @"Vertical offset", 0, -6, 6, 0.5),
+            CH(@"align", @"Alignment", @"Center", @"Left", @"Center", @"Right"),
+            NOTE(@"Tokens: {bat} {batnum} {chg} {ram} {net} {up} {down} {temp}. Wrap custom text in \"...\". Colors: auto, #RRGGBB, or white, black, red, orange, gold, yellow, green, mint, cyan, blue, indigo, purple, pink. Turn off 2nd when using NiceBar."),
         ],
         @"NetHUD": @[
             CH(@"form", @"Layout", @"Automatic", @"Automatic", @"Beside the bell", @"One line at the top"),
@@ -190,6 +209,300 @@ NSString *prefs_normalize_date_format(NSString *format) {
     }
 
     return out;
+}
+
+// ---- NiceBar color parser & dynamic token engine (local, zero SpringBoard IPC) ----
+static int hex_nibble(unichar c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+BOOL prefs_parse_color(NSString *spec, CGFloat *r, CGFloat *g, CGFloat *b, CGFloat *a) {
+    if (!spec) return NO;
+    NSString *s = [[spec stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] lowercaseString];
+    if (!s.length || [s isEqualToString:@"auto"] || [s isEqualToString:@"default"]) return NO;
+
+    static NSDictionary<NSString *, NSString *> *presets;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        presets = @{
+            @"white":  @"#ffffff", @"black":  @"#000000", @"gray":   @"#8e8e93",
+            @"red":    @"#ff3b30", @"orange": @"#ff9500", @"gold":   @"#ffd700",
+            @"yellow": @"#ffcc00", @"green":  @"#34c759", @"mint":   @"#00c7be",
+            @"cyan":   @"#32ade6", @"blue":   @"#007aff", @"indigo": @"#5856d6",
+            @"purple": @"#af52de", @"pink":   @"#ff2d55",
+        };
+    });
+    if (presets[s]) s = presets[s];
+    if ([s hasPrefix:@"#"]) s = [s substringFromIndex:1];
+    else if ([s hasPrefix:@"0x"]) s = [s substringFromIndex:2];
+
+    NSUInteger len = s.length;
+    if (len != 3 && len != 4 && len != 6 && len != 8) return NO;
+    int h[8] = {0};
+    for (NSUInteger i = 0; i < len; i++) {
+        h[i] = hex_nibble([s characterAtIndex:i]);
+        if (h[i] < 0) return NO;
+    }
+
+    CGFloat rr, gg, bb, aa = 1.0;
+    if (len == 3 || len == 4) {
+        rr = (h[0] * 17) / 255.0;
+        gg = (h[1] * 17) / 255.0;
+        bb = (h[2] * 17) / 255.0;
+        if (len == 4) aa = (h[3] * 17) / 255.0;
+    } else {
+        rr = (h[0] * 16 + h[1]) / 255.0;
+        gg = (h[2] * 16 + h[3]) / 255.0;
+        bb = (h[4] * 16 + h[5]) / 255.0;
+        if (len == 8) aa = (h[6] * 16 + h[7]) / 255.0;
+    }
+    if (r) *r = rr;
+    if (g) *g = gg;
+    if (b) *b = bb;
+    if (a) *a = aa;
+    return YES;
+}
+
+static void nb_read_net(unsigned long long *outRx, unsigned long long *outTx) {
+    unsigned long long r = 0, t = 0;
+    struct ifaddrs *list = NULL;
+    if (getifaddrs(&list) == 0) {
+        for (struct ifaddrs *i = list; i; i = i->ifa_next) {
+            if (!i->ifa_addr || i->ifa_addr->sa_family != AF_LINK || !i->ifa_data) continue;
+            const char *n = i->ifa_name;
+            if (n && (!strncmp(n, "lo", 2) || !strncmp(n, "utun", 4) || !strncmp(n, "awdl", 4) || !strncmp(n, "llw", 3) || !strncmp(n, "ipsec", 5))) continue;
+            struct if_data *d = (struct if_data *)i->ifa_data;
+            r += d->ifi_ibytes;
+            t += d->ifi_obytes;
+        }
+        freeifaddrs(list);
+    }
+    *outRx = r;
+    *outTx = t;
+}
+
+static NSString *nb_format_rate(double bps) {
+    if (bps < 1000.0) return [NSString stringWithFormat:@"%.0fB", bps];
+    double v = bps / 1024.0;
+    if (v < 9.95) return [NSString stringWithFormat:@"%.1fK", v];
+    if (v < 999.5) return [NSString stringWithFormat:@"%.0fK", v];
+    v /= 1024.0;
+    if (v < 9.95) return [NSString stringWithFormat:@"%.1fM", v];
+    if (v < 999.5) return [NSString stringWithFormat:@"%.0fM", v];
+    return [NSString stringWithFormat:@"%.1fG", v / 1024.0];
+}
+
+static void nb_sample_net(NSString **outUp, NSString **outDown) {
+    static unsigned long long prevRx = 0, prevTx = 0;
+    static CFAbsoluteTime prevTime = 0;
+    static NSString *cachedUp = @"0B", *cachedDown = @"0B";
+    static NSLock *lock;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ lock = [NSLock new]; });
+
+    [lock lock];
+    CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+    if (prevTime == 0) {
+        nb_read_net(&prevRx, &prevTx);
+        prevTime = now;
+    } else if (now - prevTime >= 0.85) {
+        unsigned long long rx = 0, tx = 0;
+        nb_read_net(&rx, &tx);
+        double dt = now - prevTime;
+        double down = (rx > prevRx) ? (double)(rx - prevRx) / dt : 0.0;
+        double up   = (tx > prevTx) ? (double)(tx - prevTx) / dt : 0.0;
+        prevRx = rx;
+        prevTx = tx;
+        prevTime = now;
+        cachedUp = nb_format_rate(up);
+        cachedDown = nb_format_rate(down);
+    }
+    if (outUp) *outUp = cachedUp;
+    if (outDown) *outDown = cachedDown;
+    [lock unlock];
+}
+
+static NSString *nb_free_ram(void) {
+    vm_statistics_data_t vm = {0};
+    mach_msg_type_number_t count = HOST_VM_INFO_COUNT;
+    if (host_statistics(mach_host_self(), HOST_VM_INFO, (host_info_t)&vm, &count) != KERN_SUCCESS) return @"--";
+    uint64_t bytes = ((uint64_t)vm.free_count + (uint64_t)vm.inactive_count) * (uint64_t)vm_page_size;
+    double mb = (double)bytes / (1024.0 * 1024.0);
+    if (mb >= 1024.0) return [NSString stringWithFormat:@"%.1fG", mb / 1024.0];
+    return [NSString stringWithFormat:@"%.0fM", mb];
+}
+
+static NSString *nb_resolve_token(NSString *name) {
+    NSString *k = [name lowercaseString];
+    if ([k isEqualToString:@"bat"] || [k isEqualToString:@"batnum"] || [k isEqualToString:@"chg"]) {
+        UIDevice *dev = UIDevice.currentDevice;
+        if (!dev.isBatteryMonitoringEnabled) dev.batteryMonitoringEnabled = YES;
+        if ([k isEqualToString:@"chg"]) {
+            UIDeviceBatteryState st = dev.batteryState;
+            return (st == UIDeviceBatteryStateCharging || st == UIDeviceBatteryStateFull) ? @"⚡" : @"";
+        }
+        float level = dev.batteryLevel;
+        int pct = (level < 0.0f) ? 100 : (int)lroundf(level * 100.0f);
+        return [k isEqualToString:@"bat"] ? [NSString stringWithFormat:@"%d%%", pct] : [NSString stringWithFormat:@"%d", pct];
+    }
+    if ([k isEqualToString:@"ram"]) return nb_free_ram();
+    if ([k isEqualToString:@"up"] || [k isEqualToString:@"down"] || [k isEqualToString:@"net"]) {
+        NSString *up = nil, *down = nil;
+        nb_sample_net(&up, &down);
+        if ([k isEqualToString:@"up"]) return up;
+        if ([k isEqualToString:@"down"]) return down;
+        return [NSString stringWithFormat:@"↑%@ ↓%@", up, down];
+    }
+    if ([k isEqualToString:@"temp"] || [k isEqualToString:@"thermal"]) {
+        switch (NSProcessInfo.processInfo.thermalState) {
+            case NSProcessInfoThermalStateFair:     return @"Fair";
+            case NSProcessInfoThermalStateSerious:  return @"Warm";
+            case NSProcessInfoThermalStateCritical: return @"Hot";
+            default:                                return @"Cool";
+        }
+    }
+    return nil;
+}
+
+static NSString *nb_escape_uts35_literal(NSString *text) {
+    return [text stringByReplacingOccurrencesOfString:@"'" withString:@"''"];
+}
+
+// Expands {bat}, {batnum}, {chg}, {ram}, {net}, {up}, {down}, {temp} and "..." literals
+// into a valid UTS #35 NSDateFormatter pattern where all expanded token text is safely
+// single-quoted so NSDateFormatter never misinterprets letters like G, M, K as date fields.
+static NSString *nb_compile_pattern(NSString *raw) {
+    if (!raw.length) return @"";
+    NSUInteger len = raw.length;
+    NSMutableString *out = [NSMutableString stringWithCapacity:len + 16];
+    BOOL inSingleQuote = NO;
+    BOOL lastClosedLiteral = NO;
+
+    for (NSUInteger i = 0; i < len; i++) {
+        unichar c = [raw characterAtIndex:i];
+
+        if (inSingleQuote) {
+            [out appendString:[raw substringWithRange:NSMakeRange(i, 1)]];
+            if (c == '\'') {
+                if (i + 1 < len && [raw characterAtIndex:i + 1] == '\'') {
+                    [out appendString:@"'"];
+                    i++;
+                } else {
+                    inSingleQuote = NO;
+                    lastClosedLiteral = YES;
+                }
+            }
+            continue;
+        }
+
+        if (c == '\'') {
+            if (i + 1 < len && [raw characterAtIndex:i + 1] == '\'') {
+                if (lastClosedLiteral && out.length > 0) {
+                    [out deleteCharactersInRange:NSMakeRange(out.length - 1, 1)];
+                    [out appendString:@"'''"];
+                } else {
+                    [out appendString:@"''"];
+                }
+                i++;
+            } else {
+                if (lastClosedLiteral && out.length > 0) {
+                    [out deleteCharactersInRange:NSMakeRange(out.length - 1, 1)];
+                } else {
+                    [out appendString:@"'"];
+                }
+                inSingleQuote = YES;
+                lastClosedLiteral = NO;
+            }
+            continue;
+        }
+
+        if (c == '{') {
+            NSRange close = [raw rangeOfString:@"}" options:0 range:NSMakeRange(i + 1, len - (i + 1))];
+            if (close.location != NSNotFound && close.location - i <= 16) {
+                NSString *name = [raw substringWithRange:NSMakeRange(i + 1, close.location - (i + 1))];
+                NSString *val = nb_resolve_token(name);
+                if (val != nil) {
+                    append_quoted_literal(out, nb_escape_uts35_literal(val), &lastClosedLiteral);
+                    i = close.location;
+                    continue;
+                }
+            }
+        }
+
+        if (is_double_quote(c)) {
+            NSMutableString *literal = [NSMutableString string];
+            i++;
+            while (i < len) {
+                unichar ch = [raw characterAtIndex:i];
+                if (ch == '\\' && i + 1 < len) {
+                    unichar next = [raw characterAtIndex:i + 1];
+                    if (is_double_quote(next) || next == '\\') {
+                        [literal appendString:[raw substringWithRange:NSMakeRange(i + 1, 1)]];
+                        i += 2;
+                        continue;
+                    }
+                }
+                if (is_double_quote(ch)) break;
+                if (ch == '{') {
+                    NSRange close = [raw rangeOfString:@"}" options:0 range:NSMakeRange(i + 1, len - (i + 1))];
+                    if (close.location != NSNotFound && close.location - i <= 16) {
+                        NSString *name = [raw substringWithRange:NSMakeRange(i + 1, close.location - (i + 1))];
+                        NSString *val = nb_resolve_token(name);
+                        if (val != nil) {
+                            [literal appendString:nb_escape_uts35_literal(val)];
+                            i = close.location + 1;
+                            continue;
+                        }
+                    }
+                }
+                if (ch == '\'') {
+                    [literal appendString:@"''"];
+                } else {
+                    [literal appendString:[raw substringWithRange:NSMakeRange(i, 1)]];
+                }
+                i++;
+            }
+            append_quoted_literal(out, literal, &lastClosedLiteral);
+            continue;
+        }
+
+        [out appendString:[raw substringWithRange:NSMakeRange(i, 1)]];
+        lastClosedLiteral = NO;
+    }
+    return out;
+}
+
+NSString *prefs_nicebar_render_line(NSString *pattern, NSDate *now, BOOL useAutoupdatingLocale) {
+    if (!pattern.length) return @"";
+    NSString *compiled = nb_compile_pattern(pattern);
+    if (!compiled.length) return @"";
+
+    static NSDateFormatter *fFixed, *fLocal;
+    static NSString *lastFixed, *lastLocal;
+    static NSLock *fmtLock;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        fmtLock = [NSLock new];
+        fFixed = [NSDateFormatter new];
+        fLocal = [NSDateFormatter new];
+        fLocal.locale = [NSLocale autoupdatingCurrentLocale];
+    });
+
+    NSDate *ts = now ?: [NSDate date];
+    [fmtLock lock];
+    NSString *result;
+    if (useAutoupdatingLocale) {
+        if (![lastLocal isEqualToString:compiled]) { lastLocal = [compiled copy]; fLocal.dateFormat = lastLocal; }
+        result = [fLocal stringFromDate:ts] ?: @"";
+    } else {
+        if (![lastFixed isEqualToString:compiled]) { lastFixed = [compiled copy]; fFixed.dateFormat = lastFixed; }
+        result = [fFixed stringFromDate:ts] ?: @"";
+    }
+    [fmtLock unlock];
+    return result;
 }
 
 // ---- what a tweak asks (RLTweak.h) ----

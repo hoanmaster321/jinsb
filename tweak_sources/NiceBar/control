@@ -1,0 +1,9 @@
+Package: com.hoanmaster321.nicebar
+Name: NiceBar
+Version: 1.0
+Architecture: iphoneos-arm64
+Description: NiceBarX-style status bar clock with custom text, dynamic tokens, and per-line styling
+Maintainer: hoanmaster321
+Author: hoanmaster321
+Section: Tweaks
+Depends: mobilesubstrate (>= 0.9.5000)

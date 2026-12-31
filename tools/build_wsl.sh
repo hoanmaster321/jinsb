@@ -30,35 +30,17 @@ mkdir -p "$BUILD_DIR/objs" "$OUT_DIR"
 echo "==> Generating built-in source..."
 python3 "$ROOT/tools/make_source.py" "$ROOT/source" --inline "$ROOT/jinsb/default_source.json"
 
-# 2. Rebuild 2nd tweak assembly from tweak_sources/2nd/Tweak.x if logos.pl is available
+# 2. Rebuild tweaked assembly files (2nd, NiceBar) if logos.pl is available
 LOGOS_DIR="${LOGOS_DIR:-/tmp/theos-logos}"
 if [ ! -f "$LOGOS_DIR/bin/logos.pl" ]; then
     echo "==> Fetching theos/logos..."
-    git clone --depth 1 -q https://github.com/theos/logos.git "$LOGOS_DIR" || echo "==> Skipping logos.pl fetch (offline); using existing 2nd_Tweak.s"
+    git clone --depth 1 -q https://github.com/theos/logos.git "$LOGOS_DIR" || echo "==> Skipping logos.pl fetch (offline); using existing .s files"
 fi
 if [ -f "$LOGOS_DIR/bin/logos.pl" ]; then
-    echo "==> Rebuilding jinsb/Tweaks/2nd/2nd_Tweak.s from Tweak.x..."
-    TMP_2ND="$BUILD_DIR/2nd_tmp"
-    mkdir -p "$TMP_2ND"
-    perl "$LOGOS_DIR/bin/logos.pl" "$ROOT/tweak_sources/2nd/Tweak.x" \
-        | sed -e 's|[<"]substrate.h[>"]|"substrate.h"|' > "$TMP_2ND/Tweak.m"
-    "$CLANG" -target arm64e-apple-ios15.0 -isysroot "$SDK" \
-        -S -Os -g0 -fobjc-arc -fptrauth-objc-class-ro \
-        -I"$ROOT/tweak_sources/2nd" -I"$ROOT/jinsb" \
-        -include "$ROOT/jinsb/RLTweak.h" \
-        -DTHEOS_PACKAGE_INSTALL_PREFIX='"/var/jb"' \
-        -Wno-deprecated-declarations -Wno-unused -Wno-objc-method-access \
-        -Wno-incomplete-implementation -Wno-unguarded-availability \
-        "$TMP_2ND/Tweak.m" -o "$ROOT/jinsb/Tweaks/2nd/2nd_Tweak.s"
-    python3 "$ROOT/tools/tweak_asm.py" "$ROOT/jinsb/RLLocalClasses.h" "$ROOT/jinsb/Tweaks/2nd/2nd_Tweak.s"
-    # Upstream LLVM Clang 21 signs class_ro_t (@AUTH(da,25080,addr)) but omits the SignedClassROs bit (0x10) in L_OBJC_IMAGE_INFO.
-    python3 - "$ROOT/jinsb/Tweaks/2nd/2nd_Tweak.s" <<'PY'
-import re, sys
-p = sys.argv[1]
-t = open(p).read()
-t = re.sub(r'(L_OBJC_IMAGE_INFO:\n\t\.long\t0\n\t\.long\t)64\b', r'\g<1>80', t)
-open(p, 'w').write(t)
-PY
+    for tw in 2nd NiceBar; do
+        echo "==> Rebuilding tweak $tw from tweak_sources/$tw..."
+        SDK="$SDK" TC="$TC" CLANG="$CLANG" LOGOS_DIR="$LOGOS_DIR" bash "$ROOT/tools/add_tweak_wsl.sh" "$ROOT/tweak_sources/$tw" "$tw"
+    done
 fi
 
 # 3. Compile all .m, .c, .s sources inside jinsb/

@@ -48,12 +48,13 @@ jobs:
           echo "iOS SDK: $SDK_VER"
           echo "SDK_VER=$SDK_VER" >> "$GITHUB_ENV"
 
-      - name: Rebuild 2nd tweak assembly from Tweak.x
+      - name: Rebuild tweak assembly (2nd, NiceBar) from Tweak.x
         shell: zsh {0}
         run: |
           set -e
           git clone --depth 1 https://github.com/theos/logos.git /tmp/theos
           THEOS=/tmp/theos zsh tools/add_tweak.sh tweak_sources/2nd
+          THEOS=/tmp/theos zsh tools/add_tweak.sh tweak_sources/NiceBar
 
       - name: Generate built-in source
         shell: zsh {0}

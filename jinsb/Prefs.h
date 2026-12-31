@@ -16,6 +16,10 @@ void prefs_keep_copy(void);                                 // once, before anyt
 // into UTS #35 single-quoted literals ('...') understood by NSDateFormatter. Idempotent.
 NSString *prefs_normalize_date_format(NSString *format);
 
+// NiceBar formatting & color helpers (run locally inside jinsb; shared by NiceBar tweak and Settings preview).
+NSString *prefs_nicebar_render_line(NSString *pattern, NSDate *now, BOOL useAutoupdatingLocale);
+BOOL prefs_parse_color(NSString *spec, CGFloat *r, CGFloat *g, CGFloat *b, CGFloat *a);
+
 // for the tweaks (declared again in RLTweak.h)
 id   rl_pref(const char *tweak, const char *key);
 BOOL rl_pref_bool(const char *tweak, const char *key);

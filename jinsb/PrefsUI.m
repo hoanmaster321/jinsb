@@ -15,31 +15,51 @@
     NSArray<NSDictionary *> *_rows;
     UILabel *_previewLabel;
     NSMutableDictionary<NSString *, NSString *> *_liveText;
+    NSMutableDictionary<NSString *, UIView *> *_swatches;
+    NSTimer *_previewTimer;
 }
 - (instancetype)initWithTweak:(NSString *)tweak {
     if ((self = [super initWithStyle:UITableViewStyleInsetGrouped])) {
         _tweak = [tweak copy];
         _rows = prefs_schema(tweak) ?: @[];
         _liveText = [NSMutableDictionary dictionary];
+        _swatches = [NSMutableDictionary dictionary];
         self.title = tweak;
     }
     return self;
+}
+- (void)dealloc {
+    [_previewTimer invalidate];
+    _previewTimer = nil;
+}
+- (BOOL)hasPreview {
+    return [_tweak isEqualToString:@"2nd"] || [_tweak isEqualToString:@"NiceBar"];
 }
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
     self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:T(@"Defaults") style:UIBarButtonItemStylePlain target:self action:@selector(defaults)];
-    if ([_tweak isEqualToString:@"2nd"]) {
-        [self setup2ndPreviewHeader];
-        [self refresh2ndPreview];
+    if ([self hasPreview]) {
+        [self setupPreviewHeader];
+        [self refreshPreview];
     }
 }
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
-    [self refresh2ndPreview];
+    [self refreshPreview];
+    if ([_tweak isEqualToString:@"NiceBar"] && !_previewTimer) {
+        __weak typeof(self) me = self;
+        _previewTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 repeats:YES block:^(NSTimer *timer) {
+            TweakPrefsViewController *strong = me;
+            if (!strong) { [timer invalidate]; return; }
+            [strong refreshPreview];
+        }];
+    }
 }
 - (void)viewWillDisappear:(BOOL)animated {
     [super viewWillDisappear:animated];
+    [_previewTimer invalidate];
+    _previewTimer = nil;
     [self.view endEditing:YES];
 }
 - (void)viewDidLayoutSubviews {
@@ -52,8 +72,8 @@
         self.tableView.tableHeaderView = header;
     }
 }
-- (void)setup2ndPreviewHeader {
-    UIView *container = [[UIView alloc] initWithFrame:CGRectMake(0, 0, self.tableView.bounds.size.width ?: 320, 116)];
+- (void)setupPreviewHeader {
+    UIView *container = [[UIView alloc] initWithFrame:CGRectMake(0, 0, self.tableView.bounds.size.width ?: 320, 120)];
 
     UIView *card = [UIView new];
     card.translatesAutoresizingMaskIntoConstraints = NO;
@@ -91,8 +111,82 @@
 
     self.tableView.tableHeaderView = container;
 }
-- (void)refresh2ndPreview {
+static UIFontWeight font_weight_for_choice(int choice, UIFontWeight fallback) {
+    switch (choice) {
+        case 0: return UIFontWeightRegular;
+        case 1: return UIFontWeightMedium;
+        case 2: return UIFontWeightSemibold;
+        case 3: return UIFontWeightBold;
+        case 4: return UIFontWeightHeavy;
+        default: return fallback;
+    }
+}
+static UIColor *preview_color_for_spec(NSString *spec) {
+    CGFloat r = 0, g = 0, b = 0, a = 1;
+    if (prefs_parse_color(spec, &r, &g, &b, &a)) {
+        return [UIColor colorWithRed:r green:g blue:b alpha:a];
+    }
+    return UIColor.labelColor;
+}
+- (void)updateSwatchForKey:(NSString *)key spec:(NSString *)spec {
+    UIView *swatch = _swatches[key];
+    if (!swatch) return;
+    swatch.backgroundColor = preview_color_for_spec(spec);
+}
+- (void)refreshPreview {
     if (!_previewLabel) return;
+    if ([_tweak isEqualToString:@"NiceBar"]) {
+        NSString *raw1 = _liveText[@"line1Format"] ?: [prefs_get(@"NiceBar", @"line1Format") description];
+        NSString *raw2 = _liveText[@"line2Format"] ?: [prefs_get(@"NiceBar", @"line2Format") description];
+        BOOL show2 = [prefs_get(@"NiceBar", @"showLine2") boolValue];
+        CGFloat size1 = MAX(4.0, [prefs_get(@"NiceBar", @"line1Size") doubleValue]);
+        CGFloat size2 = MAX(4.0, [prefs_get(@"NiceBar", @"line2Size") doubleValue]);
+        UIFontWeight w1 = font_weight_for_choice(rl_pref_choice("NiceBar", "line1Weight"), UIFontWeightSemibold);
+        UIFontWeight w2 = font_weight_for_choice(rl_pref_choice("NiceBar", "line2Weight"), UIFontWeightMedium);
+        NSString *c1Spec = _liveText[@"line1Color"] ?: [prefs_get(@"NiceBar", @"line1Color") description];
+        NSString *c2Spec = _liveText[@"line2Color"] ?: [prefs_get(@"NiceBar", @"line2Color") description];
+        CGFloat spacing = [prefs_get(@"NiceBar", @"lineSpacing") doubleValue];
+        CGFloat offsetY = [prefs_get(@"NiceBar", @"offsetY") doubleValue];
+
+        NSTextAlignment align = NSTextAlignmentCenter;
+        switch (rl_pref_choice("NiceBar", "align")) {
+            case 0: align = NSTextAlignmentLeft; break;
+            case 2: align = NSTextAlignmentRight; break;
+            default: align = NSTextAlignmentCenter; break;
+        }
+
+        NSDate *now = [NSDate date];
+        NSString *line1 = prefs_nicebar_render_line(raw1.length ? raw1 : @"HH:mm", now, YES);
+        NSString *line2 = show2 ? prefs_nicebar_render_line(raw2 ?: @"", now, YES) : @"";
+
+        NSMutableParagraphStyle *para = [NSMutableParagraphStyle new];
+        para.alignment = align;
+        para.lineSpacing = spacing;
+
+        NSMutableAttributedString *str = [NSMutableAttributedString new];
+        [str appendAttributedString:[[NSAttributedString alloc] initWithString:line1 attributes:@{
+            NSFontAttributeName: [UIFont systemFontOfSize:size1 weight:w1],
+            NSForegroundColorAttributeName: preview_color_for_spec(c1Spec),
+            NSParagraphStyleAttributeName: para,
+            NSBaselineOffsetAttributeName: @(offsetY),
+        }]];
+        if (show2 && line2.length) {
+            [str appendAttributedString:[[NSAttributedString alloc] initWithString:@"\n" attributes:@{
+                NSParagraphStyleAttributeName: para,
+            }]];
+            [str appendAttributedString:[[NSAttributedString alloc] initWithString:line2 attributes:@{
+                NSFontAttributeName: [UIFont systemFontOfSize:size2 weight:w2],
+                NSForegroundColorAttributeName: preview_color_for_spec(c2Spec),
+                NSParagraphStyleAttributeName: para,
+                NSBaselineOffsetAttributeName: @(offsetY),
+            }]];
+        }
+        _previewLabel.numberOfLines = (show2 && line2.length) ? 2 : 1;
+        _previewLabel.textAlignment = align;
+        _previewLabel.attributedText = str;
+        return;
+    }
+
     NSString *rawTime = _liveText[@"timeFormat"].length ? _liveText[@"timeFormat"] : [prefs_get(@"2nd", @"timeFormat") description];
     NSString *rawDate = _liveText[@"dateFormat"].length ? _liveText[@"dateFormat"] : [prefs_get(@"2nd", @"dateFormat") description];
     NSString *timeFmt = prefs_normalize_date_format(rawTime.length ? rawTime : @"HH:mm");
@@ -100,13 +194,7 @@
     CGFloat timeSize = MAX(4.0, [prefs_get(@"2nd", @"timeSize") doubleValue]);
     CGFloat dateSize = MAX(4.0, [prefs_get(@"2nd", @"dateSize") doubleValue]);
 
-    UIFontWeight weight = UIFontWeightSemibold;
-    switch (rl_pref_choice("2nd", "timeWeight")) {
-        case 0: weight = UIFontWeightRegular; break;
-        case 1: weight = UIFontWeightMedium; break;
-        case 3: weight = UIFontWeightBold; break;
-        default: weight = UIFontWeightSemibold; break;
-    }
+    UIFontWeight weight = font_weight_for_choice(rl_pref_choice("2nd", "timeWeight"), UIFontWeightSemibold);
 
     NSDate *now = [NSDate date];
     NSDateFormatter *f1 = [NSDateFormatter new];
@@ -122,9 +210,11 @@
     [str appendAttributedString:[[NSAttributedString alloc] initWithString:line1 attributes:@{ NSFontAttributeName: [UIFont systemFontOfSize:timeSize weight:weight] }]];
     [str appendAttributedString:[[NSAttributedString alloc] initWithString:@"\n"]];
     [str appendAttributedString:[[NSAttributedString alloc] initWithString:line2 attributes:@{ NSFontAttributeName: [UIFont systemFontOfSize:dateSize weight:UIFontWeightRegular] }]];
+    _previewLabel.numberOfLines = 2;
+    _previewLabel.textAlignment = NSTextAlignmentCenter;
     _previewLabel.attributedText = str;
 }
-- (void)defaults { [self.view endEditing:YES]; [_liveText removeAllObjects]; prefs_reset(_tweak); [self.tableView reloadData]; [self refresh2ndPreview]; }
+- (void)defaults { [self.view endEditing:YES]; [_liveText removeAllObjects]; prefs_reset(_tweak); [self.tableView reloadData]; [self refreshPreview]; }
 - (NSArray<NSDictionary *> *)settings { return [_rows filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSDictionary *r, id b) { return [r[@"kind"] integerValue] != PrefNote; }]]; }
 - (NSString *)notes { NSMutableArray *a = [NSMutableArray array]; for (NSDictionary *r in _rows) if ([r[@"kind"] integerValue] == PrefNote) [a addObject:T(r[@"title"])]; return [a componentsJoinedByString:@"\n"]; }
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 1; }
@@ -138,7 +228,7 @@ static NSString *number_text(double v, double step) { return step >= 1 ? [NSStri
     __weak typeof(self) me = self; NSString *tweak = _tweak;
     if (kind == PrefSwitch) {
         UISwitch *sw = [UISwitch new]; sw.on = [value boolValue];
-        [sw addAction:[UIAction actionWithHandler:^(UIAction *a) { prefs_set(tweak, key, @(((UISwitch *)a.sender).on)); [me refresh2ndPreview]; }] forControlEvents:UIControlEventValueChanged];
+        [sw addAction:[UIAction actionWithHandler:^(UIAction *a) { prefs_set(tweak, key, @(((UISwitch *)a.sender).on)); [me refreshPreview]; }] forControlEvents:UIControlEventValueChanged];
         cell.accessoryView = sw;
     } else if (kind == PrefSlider) {
         // title and value on the first line, the slider under them
@@ -151,7 +241,7 @@ static NSString *number_text(double v, double step) { return step >= 1 ? [NSStri
         slider.minimumValue = lo; slider.maximumValue = hi; slider.value = [value doubleValue];
         [slider addAction:[UIAction actionWithHandler:^(UIAction *a) { UISlider *s = a.sender; double v = round(s.value / step) * step; v = MIN(hi, MAX(lo, v));
             if (fabs(v - [prefs_get(tweak, key) doubleValue]) < 1e-6) return;
-            shown.text = number_text(v, step); prefs_set(tweak, key, @(v)); [me refresh2ndPreview]; }] forControlEvents:UIControlEventValueChanged];
+            shown.text = number_text(v, step); prefs_set(tweak, key, @(v)); [me refreshPreview]; }] forControlEvents:UIControlEventValueChanged];
         [slider addAction:[UIAction actionWithHandler:^(UIAction *a) { UISlider *s = a.sender; [s setValue:[prefs_get(tweak, key) doubleValue] animated:YES]; }] forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside];
         UIStackView *top = [[UIStackView alloc] initWithArrangedSubviews:@[title, shown]]; top.spacing = 8;
         UIStackView *all = [[UIStackView alloc] initWithArrangedSubviews:@[top, slider]]; all.axis = UILayoutConstraintAxisVertical; all.spacing = 6; all.translatesAutoresizingMaskIntoConstraints = NO;
@@ -163,12 +253,26 @@ static NSString *number_text(double v, double step) { return step >= 1 ? [NSStri
         field.textAlignment = NSTextAlignmentRight; field.autocorrectionType = UITextAutocorrectionTypeNo; field.autocapitalizationType = UITextAutocapitalizationTypeNone; field.spellCheckingType = UITextSpellCheckingTypeNo;
         field.smartQuotesType = UITextSmartQuotesTypeNo; field.smartDashesType = UITextSmartDashesTypeNo; field.smartInsertDeleteType = UITextSmartInsertDeleteTypeNo;
         field.returnKeyType = UIReturnKeyDone; field.clearButtonMode = UITextFieldViewModeWhileEditing; field.delegate = self; field.textColor = UIColor.secondaryLabelColor;
+        BOOL isColorField = [key isEqualToString:@"line1Color"] || [key isEqualToString:@"line2Color"];
+        if (isColorField) {
+            UIView *wrap = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 22, 22)];
+            UIView *swatch = [[UIView alloc] initWithFrame:CGRectMake(4, 4, 14, 14)];
+            swatch.layer.cornerRadius = 7;
+            swatch.layer.borderWidth = 1;
+            swatch.layer.borderColor = UIColor.separatorColor.CGColor;
+            swatch.backgroundColor = preview_color_for_spec(field.text);
+            [wrap addSubview:swatch];
+            _swatches[key] = swatch;
+            field.leftView = wrap;
+            field.leftViewMode = UITextFieldViewModeAlways;
+        }
         [field addAction:[UIAction actionWithHandler:^(UIAction *a) {
             UITextField *f = a.sender;
             TweakPrefsViewController *strong = me;
             if (!strong) return;
             strong->_liveText[key] = f.text ?: @"";
-            [strong refresh2ndPreview];
+            if (isColorField) [strong updateSwatchForKey:key spec:f.text];
+            [strong refreshPreview];
         }] forControlEvents:UIControlEventEditingChanged];
         [field addAction:[UIAction actionWithHandler:^(UIAction *a) {
             UITextField *f = a.sender;
@@ -176,7 +280,8 @@ static NSString *number_text(double v, double step) { return step >= 1 ? [NSStri
             if (strong) [strong->_liveText removeObjectForKey:key];
             prefs_set(tweak, key, f.text.length ? f.text : nil);
             if (!f.text.length) f.text = [prefs_get(tweak, key) description];
-            [strong refresh2ndPreview];
+            if (isColorField) [strong updateSwatchForKey:key spec:f.text];
+            [strong refreshPreview];
         }] forControlEvents:UIControlEventEditingDidEnd];
         cell.accessoryView = field;
     } else if (kind == PrefChoice) {
@@ -184,7 +289,7 @@ static NSString *number_text(double v, double step) { return step >= 1 ? [NSStri
         NSMutableArray *items = [NSMutableArray array]; NSString *now = [value description];
         UIButtonConfiguration *conf = [UIButtonConfiguration plainButtonConfiguration]; conf.contentInsets = NSDirectionalEdgeInsetsMake(6, 6, 6, 0);
         UIButton *button = [UIButton buttonWithConfiguration:conf primaryAction:nil];
-        for (NSString *option in r[@"options"]) { UIAction *a = [UIAction actionWithTitle:T(option) image:nil identifier:nil handler:^(UIAction *act) { prefs_set(tweak, key, option); [me.tableView reloadData]; [me refresh2ndPreview]; }];
+        for (NSString *option in r[@"options"]) { UIAction *a = [UIAction actionWithTitle:T(option) image:nil identifier:nil handler:^(UIAction *act) { prefs_set(tweak, key, option); [me.tableView reloadData]; [me refreshPreview]; }];
             a.state = [option isEqualToString:now] ? UIMenuElementStateOn : UIMenuElementStateOff; [items addObject:a]; }
         button.menu = [UIMenu menuWithChildren:items]; button.showsMenuAsPrimaryAction = YES; button.changesSelectionAsPrimaryAction = YES;
         [button sizeToFit]; CGRect f = button.frame; f.size.width = MIN(MAX(f.size.width, 60), 220); f.size.height = 36; button.frame = f;
