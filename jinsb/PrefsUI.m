@@ -90,7 +90,8 @@
     NSArray<NSDictionary *> *_rows;
     UILabel *_previewLabel;
     UILabel *_previewCaption;
-    UITextView *_codeView;
+    NSMutableDictionary<NSString *, UITextView *> *_codeViews;
+    NSString *_activeCodeKey;
     UIButton *_templatesButton;
     NSMutableDictionary<NSString *, NSString *> *_liveText;
     NSMutableDictionary<NSString *, UIView *> *_swatches;
@@ -101,6 +102,7 @@
         _tweak = [tweak copy];
         _rows = prefs_schema(tweak) ?: @[];
         _liveText = [NSMutableDictionary dictionary];
+        _codeViews = [NSMutableDictionary dictionary];
         _swatches = [NSMutableDictionary dictionary];
         self.title = tweak;
     }
@@ -311,38 +313,52 @@ static NSAttributedString *nicebar_attributed_from_segments(
         [self.tableView endUpdates];
     }];
 }
+- (UITextView *)activeCodeView {
+    if (_activeCodeKey && _codeViews[_activeCodeKey]) return _codeViews[_activeCodeKey];
+    if (_codeViews[@"code"]) return _codeViews[@"code"];
+    return _codeViews.allValues.firstObject;
+}
 - (void)copyInlineCode {
-    if (_codeView) UIPasteboard.generalPasteboard.string = _codeView.text ?: @"";
+    UITextView *cv = [self activeCodeView];
+    if (cv) UIPasteboard.generalPasteboard.string = cv.text ?: @"";
 }
 - (void)pasteInlineCode {
-    if (!_codeView) return;
+    UITextView *cv = [self activeCodeView];
+    if (!cv) return;
     NSString *s = UIPasteboard.generalPasteboard.string;
     if (s.length) {
-        [_codeView replaceRange:_codeView.selectedTextRange withText:s];
-        [self textViewDidChange:_codeView];
+        [cv replaceRange:cv.selectedTextRange withText:s];
+        [self textViewDidChange:cv];
     }
 }
 - (void)openFullscreenEditor {
-    if (!_codeView) return;
-    NSString *key = _codeView.accessibilityIdentifier ?: @"code";
+    [self openFullscreenEditorForKey:_activeCodeKey ?: @"code"];
+}
+- (void)openFullscreenEditorForKey:(NSString *)key {
+    if (!key.length) key = @"code";
+    UITextView *cv = _codeViews[key] ?: [self activeCodeView];
     NSString *title = nil;
     for (NSDictionary *r in _rows) {
         if ([r[@"key"] isEqualToString:key]) { title = T(r[@"title"]); break; }
     }
     CodeEditorViewController *editor = [CodeEditorViewController new];
     editor.title = title ?: T(@"Format Code");
-    editor.initialText = _codeView.text ?: (_liveText[key] ?: [prefs_get(_tweak, key) description]);
+    editor.initialText = cv ? (cv.text ?: @"") : (_liveText[key] ?: [prefs_get(_tweak, key) description]);
     __weak typeof(self) me = self;
     NSString *tweak = _tweak;
     editor.onSave = ^(NSString *text) {
         TweakPrefsViewController *strong = me;
         if (!strong) return;
+        UITextView *target = strong->_codeViews[key];
         strong->_liveText[key] = text ?: @"";
-        if (strong->_codeView) strong->_codeView.text = text ?: @"";
+        if (target) target.text = text ?: @"";
         prefs_set(tweak, key, text.length ? text : nil);
-        if (!text.length && strong->_codeView) {
+        if ([tweak isEqualToString:@"com.hoanmaster321.nicebar"] && [key isEqualToString:@"code"]) {
+            prefs_set(tweak, @"preset", @"Use Format Code");
+        }
+        if (!text.length && target) {
             NSString *def = [prefs_get(tweak, key) description];
-            strong->_codeView.text = def;
+            target.text = def;
             [strong->_liveText removeObjectForKey:key];
         }
         if (strong->_templatesButton && [strong isNiceBarTweak]) {
@@ -357,8 +373,11 @@ static NSAttributedString *nicebar_attributed_from_segments(
 }
 - (void)applyNiceBarTemplate:(NSString *)codeStr forKey:(NSString *)key tweak:(NSString *)tweak {
     _liveText[key] = codeStr;
-    if (_codeView) _codeView.text = codeStr;
+    if (_codeViews[key]) _codeViews[key].text = codeStr;
     prefs_set(tweak, key, codeStr);
+    if ([tweak isEqualToString:@"com.hoanmaster321.nicebar"] && [key isEqualToString:@"code"]) {
+        prefs_set(tweak, @"preset", @"Use Format Code");
+    }
     if (_templatesButton) _templatesButton.menu = [self nicebarTemplatesMenuForKey:key tweak:tweak];
     [self updateCodeViewHeight];
     [self refreshPreview];
@@ -540,7 +559,7 @@ static NSString *number_text(double v, double step) { return step >= 1 ? [NSStri
         ec.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
         ec.buttonSize = UIButtonConfigurationSizeSmall;
         UIButton *expandBtn = [UIButton buttonWithConfiguration:ec primaryAction:[UIAction actionWithHandler:^(UIAction *a) {
-            [me openFullscreenEditor];
+            [me openFullscreenEditorForKey:key];
         }]];
         [expandBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
         [headerItems addObject:expandBtn];
@@ -582,7 +601,7 @@ static NSString *number_text(double v, double step) { return step >= 1 ? [NSStri
         [bar sizeToFit];
         codeView.inputAccessoryView = bar;
         [codeView.heightAnchor constraintGreaterThanOrEqualToConstant:180].active = YES;
-        _codeView = codeView;
+        _codeViews[key] = codeView;
 
         NSMutableArray<UIView *> *arranged = [@[headerRow, codeView] mutableCopy];
         if ([self isNiceBarTweak]) {
@@ -639,6 +658,9 @@ static NSString *number_text(double v, double step) { return step >= 1 ? [NSStri
     return cell;
 }
 - (BOOL)textFieldShouldReturn:(UITextField *)field { [field resignFirstResponder]; return YES; }
+- (void)textViewDidBeginEditing:(UITextView *)textView {
+    _activeCodeKey = textView.accessibilityIdentifier;
+}
 - (void)textViewDidChange:(UITextView *)textView {
     NSString *key = textView.accessibilityIdentifier;
     if (!key.length) return;
@@ -655,6 +677,9 @@ static NSString *number_text(double v, double step) { return step >= 1 ? [NSStri
     [_liveText removeObjectForKey:key];
     NSString *text = textView.text;
     prefs_set(_tweak, key, text.length ? text : nil);
+    if ([_tweak isEqualToString:@"com.hoanmaster321.nicebar"] && [key isEqualToString:@"code"]) {
+        prefs_set(_tweak, @"preset", @"Use Format Code");
+    }
     if (!text.length) textView.text = [prefs_get(_tweak, key) description];
     if (_templatesButton && [self isNiceBarTweak]) {
         _templatesButton.menu = [self nicebarTemplatesMenuForKey:key tweak:_tweak];

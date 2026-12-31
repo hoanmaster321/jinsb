@@ -194,6 +194,10 @@ function isHiddenLineValue(raw) {
 }
 
 function readUserCode() {
+  const direct = pref('code');
+  if (direct !== null && direct !== undefined && String(direct) !== '') {
+    return String(direct);
+  }
   const rawLines = [pref('line1'), pref('line2'), pref('line3')];
   const hasLinePref = rawLines.some(v => v !== null && v !== undefined && String(v) !== '');
   if (hasLinePref) {
@@ -205,10 +209,6 @@ function readUserCode() {
     }
     if (active.length) return active.join('\n');
     return '';
-  }
-  const legacy = pref('code');
-  if (legacy !== null && legacy !== undefined && String(legacy) !== '') {
-    return String(legacy);
   }
   return PRESETS.NiceBarX;
 }
