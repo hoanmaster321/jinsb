@@ -73,7 +73,7 @@
     }
 }
 - (void)setupPreviewHeader {
-    UIView *container = [[UIView alloc] initWithFrame:CGRectMake(0, 0, self.tableView.bounds.size.width ?: 320, 120)];
+    UIView *container = [[UIView alloc] initWithFrame:CGRectMake(0, 0, self.tableView.bounds.size.width ?: 320, 132)];
 
     UIView *card = [UIView new];
     card.translatesAutoresizingMaskIntoConstraints = NO;
@@ -181,7 +181,11 @@ static UIColor *preview_color_for_spec(NSString *spec) {
                 NSBaselineOffsetAttributeName: @(offsetY),
             }]];
         }
-        _previewLabel.numberOfLines = (show2 && line2.length) ? 2 : 1;
+        NSUInteger totalLines = [line1 componentsSeparatedByString:@"\n"].count;
+        if (show2 && line2.length) {
+            totalLines += [line2 componentsSeparatedByString:@"\n"].count;
+        }
+        _previewLabel.numberOfLines = (NSInteger)totalLines;
         _previewLabel.textAlignment = align;
         _previewLabel.attributedText = str;
         return;

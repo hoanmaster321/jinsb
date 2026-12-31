@@ -148,11 +148,28 @@ static NSAttributedString *buildAttributedString(NSString *line1, NSString *line
     return result;
 }
 
+static NSInteger countLineBreaks(NSString *s) {
+    NSInteger count = 0;
+    NSUInteger len = s.length;
+    for (NSUInteger i = 0; i < len; i++) {
+        if ([s characterAtIndex:i] == '\n') count++;
+    }
+    return count;
+}
+
+static NSInteger totalLineCount(NSString *line1, NSString *line2) {
+    NSInteger total = 1 + countLineBreaks(line1);
+    if (sConfig.showLine2 && line2.length > 0) {
+        total += 1 + countLineBreaks(line2);
+    }
+    return total;
+}
+
 static NSAttributedString *buildTimeString(NSInteger *outLines) {
     NSString *line1 = nil;
     NSString *line2 = nil;
     formatPlainLines(&line1, &line2);
-    if (outLines) *outLines = (sConfig.showLine2 && line2.length > 0) ? 2 : 1;
+    if (outLines) *outLines = totalLineCount(line1, line2);
     return buildAttributedString(line1, line2);
 }
 
@@ -182,11 +199,12 @@ static void tickRefresh(void) {
     formatPlainLines(&line1, &line2);
 
     BOOL twoLines = sConfig.showLine2 && line2.length > 0;
-    NSString *key = [NSString stringWithFormat:@"%d\n%@\n%@", twoLines ? 2 : 1, line1, line2];
+    NSInteger lines = totalLineCount(line1, line2);
+    NSString *key = [NSString stringWithFormat:@"%ld\n%d\n%@\n%@", (long)lines, twoLines ? 2 : 1, line1, line2];
     if (sLastRenderedKey && [key isEqualToString:sLastRenderedKey]) return;
 
     sLastRenderedKey = key;
-    applyToTrackedViews(buildAttributedString(line1, line2), twoLines ? 2 : 1);
+    applyToTrackedViews(buildAttributedString(line1, line2), lines);
 }
 
 static void startRefreshTimer(void) {

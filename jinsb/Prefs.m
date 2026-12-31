@@ -49,7 +49,7 @@ static NSDictionary<NSString *, NSArray<NSDictionary *> *> *Schema(void) {
             SL(@"lineSpacing", @"Line spacing", 0, -3, 6, 0.5),
             SL(@"offsetY", @"Vertical offset", 0, -6, 6, 0.5),
             CH(@"align", @"Alignment", @"Center", @"Left", @"Center", @"Right"),
-            NOTE(@"Tokens: {bat} {batnum} {chg} {ram} {net} {up} {down} {temp}. Wrap custom text in \"...\". Colors: auto, #RRGGBB, or white, black, red, orange, gold, yellow, green, mint, cyan, blue, indigo, purple, pink. Turn off 2nd when using NiceBar."),
+            NOTE(@"Use \\n for manual line breaks. Tokens: {bat} {batnum} {chg} {ram} {net} {up} {down} {temp}. Wrap custom text in \"...\". Colors: auto, #RRGGBB, or white, black, red, orange, gold, yellow, green, mint, cyan, blue, indigo, purple, pink. Turn off 2nd when using NiceBar."),
         ],
         @"NetHUD": @[
             CH(@"form", @"Layout", @"Automatic", @"Automatic", @"Beside the bell", @"One line at the top"),
@@ -371,12 +371,19 @@ static NSString *nb_escape_uts35_literal(NSString *text) {
     return [text stringByReplacingOccurrencesOfString:@"'" withString:@"''"];
 }
 
-// Expands {bat}, {batnum}, {chg}, {ram}, {net}, {up}, {down}, {temp} and "..." literals
-// into a valid UTS #35 NSDateFormatter pattern where all expanded token text is safely
-// single-quoted so NSDateFormatter never misinterprets letters like G, M, K as date fields.
-static NSString *nb_compile_pattern(NSString *raw) {
-    if (!raw.length) return @"";
+static void nb_flush_line(NSMutableArray<NSString *> *lines, NSMutableString *out, BOOL *lastClosedLiteral) {
+    [lines addObject:[out copy]];
+    [out setString:@""];
+    *lastClosedLiteral = NO;
+}
+
+// Expands {bat}, {batnum}, {chg}, {ram}, {net}, {up}, {down}, {temp}, "..." literals,
+// and manual line breaks (\n escape or literal newline, outside or inside "...") into
+// an array of valid UTS #35 NSDateFormatter patterns (one per output line).
+static NSArray<NSString *> *nb_compile_lines(NSString *raw) {
+    if (!raw.length) return @[];
     NSUInteger len = raw.length;
+    NSMutableArray<NSString *> *lines = [NSMutableArray array];
     NSMutableString *out = [NSMutableString stringWithCapacity:len + 16];
     BOOL inSingleQuote = NO;
     BOOL lastClosedLiteral = NO;
@@ -396,6 +403,25 @@ static NSString *nb_compile_pattern(NSString *raw) {
                 }
             }
             continue;
+        }
+
+        if (c == '\n') {
+            nb_flush_line(lines, out, &lastClosedLiteral);
+            continue;
+        }
+
+        if (c == '\\' && i + 1 < len) {
+            unichar next = [raw characterAtIndex:i + 1];
+            if (next == 'n') {
+                nb_flush_line(lines, out, &lastClosedLiteral);
+                i++;
+                continue;
+            }
+            if (next == '\\') {
+                append_quoted_literal(out, @"\\", &lastClosedLiteral);
+                i++;
+                continue;
+            }
         }
 
         if (c == '\'') {
@@ -437,8 +463,22 @@ static NSString *nb_compile_pattern(NSString *raw) {
             i++;
             while (i < len) {
                 unichar ch = [raw characterAtIndex:i];
+                if (ch == '\n') {
+                    append_quoted_literal(out, literal, &lastClosedLiteral);
+                    nb_flush_line(lines, out, &lastClosedLiteral);
+                    [literal setString:@""];
+                    i++;
+                    continue;
+                }
                 if (ch == '\\' && i + 1 < len) {
                     unichar next = [raw characterAtIndex:i + 1];
+                    if (next == 'n') {
+                        append_quoted_literal(out, literal, &lastClosedLiteral);
+                        nb_flush_line(lines, out, &lastClosedLiteral);
+                        [literal setString:@""];
+                        i += 2;
+                        continue;
+                    }
                     if (is_double_quote(next) || next == '\\') {
                         [literal appendString:[raw substringWithRange:NSMakeRange(i + 1, 1)]];
                         i += 2;
@@ -472,13 +512,14 @@ static NSString *nb_compile_pattern(NSString *raw) {
         [out appendString:[raw substringWithRange:NSMakeRange(i, 1)]];
         lastClosedLiteral = NO;
     }
-    return out;
+    [lines addObject:[out copy]];
+    return lines;
 }
 
 NSString *prefs_nicebar_render_line(NSString *pattern, NSDate *now, BOOL useAutoupdatingLocale) {
     if (!pattern.length) return @"";
-    NSString *compiled = nb_compile_pattern(pattern);
-    if (!compiled.length) return @"";
+    NSArray<NSString *> *compiledLines = nb_compile_lines(pattern);
+    if (!compiledLines.count) return @"";
 
     static NSDateFormatter *fFixed, *fLocal;
     static NSString *lastFixed, *lastLocal;
@@ -492,17 +533,23 @@ NSString *prefs_nicebar_render_line(NSString *pattern, NSDate *now, BOOL useAuto
     });
 
     NSDate *ts = now ?: [NSDate date];
+    NSMutableArray<NSString *> *rendered = [NSMutableArray arrayWithCapacity:compiledLines.count];
     [fmtLock lock];
-    NSString *result;
-    if (useAutoupdatingLocale) {
-        if (![lastLocal isEqualToString:compiled]) { lastLocal = [compiled copy]; fLocal.dateFormat = lastLocal; }
-        result = [fLocal stringFromDate:ts] ?: @"";
-    } else {
-        if (![lastFixed isEqualToString:compiled]) { lastFixed = [compiled copy]; fFixed.dateFormat = lastFixed; }
-        result = [fFixed stringFromDate:ts] ?: @"";
+    for (NSString *sub in compiledLines) {
+        if (!sub.length) {
+            [rendered addObject:@""];
+            continue;
+        }
+        if (useAutoupdatingLocale) {
+            if (![lastLocal isEqualToString:sub]) { lastLocal = [sub copy]; fLocal.dateFormat = lastLocal; }
+            [rendered addObject:[fLocal stringFromDate:ts] ?: @""];
+        } else {
+            if (![lastFixed isEqualToString:sub]) { lastFixed = [sub copy]; fFixed.dateFormat = lastFixed; }
+            [rendered addObject:[fFixed stringFromDate:ts] ?: @""];
+        }
     }
     [fmtLock unlock];
-    return result;
+    return [rendered componentsJoinedByString:@"\n"];
 }
 
 // ---- what a tweak asks (RLTweak.h) ----
