@@ -94,6 +94,9 @@ let adaptiveColorKey = 'auto';
 let lastAdaptiveCheck = 0;
 let lastRenderedKey = null;
 let overlayTickCount = 0;
+let lastSeenCode = null;
+let lastSeenPreset = null;
+let preferCustomCode = false;
 let cachedTokenState = {
   at: 0,
   bat: null,
@@ -186,12 +189,32 @@ function makeFont(size, weight, italic) {
 // -------------------- Settings --------------------
 
 function readConfig() {
-  const presetName = String(pref('preset') || 'NiceBarX');
+  const presetName = String(pref('preset') || 'Use Format Code');
   const customCode = String(pref('code') || '');
-  const code =
-    presetName !== 'Custom' && Object.prototype.hasOwnProperty.call(PRESETS, presetName)
-      ? PRESETS[presetName]
-      : customCode || PRESETS.NiceBarX;
+  const hasPreset =
+    presetName !== 'Use Format Code' &&
+    presetName !== 'Custom' &&
+    Object.prototype.hasOwnProperty.call(PRESETS, presetName);
+
+  const codeChanged = lastSeenCode !== null && customCode !== lastSeenCode;
+  const presetChanged = lastSeenPreset !== null && presetName !== lastSeenPreset;
+
+  if (!hasPreset) {
+    preferCustomCode = true;
+  } else if (presetChanged) {
+    preferCustomCode = false;
+  } else if (codeChanged) {
+    preferCustomCode = true;
+  } else if (lastSeenPreset === null) {
+    preferCustomCode = false;
+  }
+
+  lastSeenCode = customCode;
+  lastSeenPreset = presetName;
+
+  const code = preferCustomCode || !hasPreset
+    ? (customCode || PRESETS.NiceBarX)
+    : PRESETS[presetName];
 
   const posName = String(pref('position') || 'Clock');
   const position =
