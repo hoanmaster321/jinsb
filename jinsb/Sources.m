@@ -207,11 +207,12 @@ void sources_icon(NSDictionary *item, void (^done)(UIImage *)) {
 // ---------------- settings ----------------
 NSArray<NSDictionary *> *sources_prefs_schema(NSString *identifier) {
     NSArray *rows = sources_installed_package(identifier)[@"prefs"]; if (![rows isKindOfClass:NSArray.class] || !rows.count) return nil;
-    NSDictionary *kinds = @{ @"switch": @(PrefSwitch), @"slider": @(PrefSlider), @"text": @(PrefText), @"choice": @(PrefChoice), @"note": @(PrefNote) };
+    NSDictionary *kinds = @{ @"switch": @(PrefSwitch), @"slider": @(PrefSlider), @"text": @(PrefText), @"code": @(PrefCode), @"choice": @(PrefChoice), @"note": @(PrefNote) };
     NSMutableArray *out = [NSMutableArray array];
     for (NSDictionary *r in rows) {
         if (![r isKindOfClass:NSDictionary.class]) continue;
         NSNumber *kind = kinds[text(r[@"kind"]) ?: @""]; NSString *title = text(r[@"title"]) ?: text(r[@"key"]); if (!kind || !title) continue;
+        if (kind.integerValue == PrefText && [r[@"multiline"] respondsToSelector:@selector(boolValue)] && [r[@"multiline"] boolValue]) kind = @(PrefCode);
         NSMutableDictionary *m = [@{ @"key": text(r[@"key"]) ?: @"", @"title": title, @"kind": kind } mutableCopy];
         if (kind.integerValue != PrefNote && ![m[@"key"] length]) continue;
         id def = r[@"default"];
@@ -221,6 +222,7 @@ NSArray<NSDictionary *> *sources_prefs_schema(NSString *identifier) {
                 if (hi <= lo) continue; double step = [r[@"step"] respondsToSelector:@selector(doubleValue)] ? [r[@"step"] doubleValue] : 0; if (step <= 0) step = (hi - lo) / 100;
                 double d = [def respondsToSelector:@selector(doubleValue)] ? [def doubleValue] : lo; m[@"min"] = @(lo); m[@"max"] = @(hi); m[@"step"] = @(step); m[@"default"] = @(MIN(hi, MAX(lo, d))); break; }
             case PrefText: m[@"default"] = text(def) ?: @""; break;
+            case PrefCode: m[@"default"] = text(def) ?: @""; break;
             case PrefChoice: { NSMutableArray *options = [NSMutableArray array]; if ([r[@"options"] isKindOfClass:NSArray.class]) for (id o in r[@"options"]) if (text(o)) [options addObject:text(o)];
                 if (!options.count) continue; m[@"options"] = options; m[@"default"] = text(def) && [options containsObject:text(def)] ? text(def) : options[0]; break; }
             case PrefNote: m[@"default"] = @""; break;

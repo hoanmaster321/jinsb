@@ -698,7 +698,18 @@ function countLines(segments) {
   return 1 + breaks;
 }
 
+function segmentsNeedAdaptiveColor(cfg, segments) {
+  if (cfg.defaultColorRGBA) return false;
+  if (cfg.position !== 'Clock') return true;
+  for (let i = 0; i < segments.length; i++) {
+    const s = segments[i];
+    if (!s.color && s.hasAlpha) return true;
+  }
+  return false;
+}
+
 function buildCacheKey(cfg, segments) {
+  const trackAdaptive = segmentsNeedAdaptiveColor(cfg, segments) ? adaptiveColorKey : '';
   let key = [
     cfg.position,
     cfg.offsetX,
@@ -708,7 +719,7 @@ function buildCacheKey(cfg, segments) {
     cfg.defaultColorStr,
     cfg.lineSpacing,
     cfg.alignment,
-    adaptiveColorKey,
+    trackAdaptive,
   ].join('|') + '\x1e';
 
   for (let i = 0; i < segments.length; i++) {
@@ -754,20 +765,17 @@ function buildAttributedString(cfg, segments) {
     const w = seg.hasWeight ? seg.weight : cfg.defaultWeight;
     const font = makeFont(sz, w, Boolean(seg.italic));
 
-    let fg;
-    if (seg.color) {
-      fg = makeColor(seg.color, seg.hasAlpha ? seg.alpha : undefined);
-    } else if (seg.hasAlpha) {
-      fg = defaultFg.colorWithAlphaComponent_(seg.alpha);
-    } else {
-      fg = defaultFg;
-    }
-
     const attrs = {
       NSFont: font,
-      NSColor: fg,
       NSParagraphStyle: para,
     };
+    if (seg.color) {
+      attrs.NSColor = makeColor(seg.color, seg.hasAlpha ? seg.alpha : undefined);
+    } else if (cfg.defaultColorRGBA) {
+      attrs.NSColor = makeColor(cfg.defaultColorRGBA, seg.hasAlpha ? seg.alpha : undefined);
+    } else if (seg.hasAlpha) {
+      attrs.NSColor = defaultFg.colorWithAlphaComponent_(seg.alpha);
+    }
     if (seg.hasOffsetY) attrs.NSBaselineOffset = seg.offsetY;
     if (seg.bgcolor) {
       const bg = makeColor(seg.bgcolor);
@@ -906,6 +914,10 @@ function layoutOverlay(cfg, attr, lines) {
   try {
     overlayLabel.setNumberOfLines_(lines);
     overlayLabel.setTextAlignment_(cfg.alignment);
+    const defaultFg = cfg.defaultColorRGBA
+      ? makeColor(cfg.defaultColorRGBA)
+      : adaptiveColor || cls('UIColor').whiteColor();
+    if (defaultFg) overlayLabel.setTextColor_(defaultFg);
     if (attr) overlayLabel.setAttributedText_(attr);
 
     let hostW = 0;
@@ -978,6 +990,15 @@ function resetViewTransforms() {
 }
 
 function applyCurrentToView(view) {
+  if (!adaptiveColor) {
+    try {
+      const c = view.textColor();
+      if (c) {
+        adaptiveColor = c;
+        adaptiveColorKey = String(c);
+      }
+    } catch (e) {}
+  }
   const cfg = readConfig();
   const segments = parseCode(cfg.code, new Date());
   const lines = countLines(segments);
@@ -1010,6 +1031,15 @@ function scanExistingClockViews() {
     for (let i = 0; i < list.length; i++) {
       const v = list[i];
       if (!v) continue;
+      if (!adaptiveColor) {
+        try {
+          const c = v.textColor();
+          if (c) {
+            adaptiveColor = c;
+            adaptiveColorKey = String(c);
+          }
+        } catch (e) {}
+      }
       if (isTrackedView(v) || isClockString(v.text())) {
         trackView(v);
       }
@@ -1053,36 +1083,61 @@ function tick(force) {
   }
 }
 
-function captureAdaptiveColor(attributes) {
-  if (!attributes) return;
-  const now = Date.now();
-  if (now - lastAdaptiveCheck < 200) return;
-  lastAdaptiveCheck = now;
+function extractStyleColor(attributes) {
+  if (!attributes) return null;
   try {
-    const candidate = attributes.valueForKey_('textColor');
-    if (!candidate) return;
-    const desc = String(candidate);
-    if (desc === adaptiveColorKey) return;
+    const c = attributes.textColor();
+    if (c) return c;
+  } catch (e) {}
+  try {
+    const c = attributes.valueForKey_('textColor');
+    if (c) return c;
+  } catch (e) {}
+  return null;
+}
+
+function captureAdaptiveColor(attributes) {
+  if (!attributes) return null;
+  const now = Date.now();
+  if (now - lastAdaptiveCheck < 200) return adaptiveColor;
+  lastAdaptiveCheck = now;
+  const candidate = extractStyleColor(attributes);
+  if (!candidate) return adaptiveColor;
+  const desc = String(candidate);
+  const changed = desc !== adaptiveColorKey;
+  if (changed) {
     adaptiveColor = candidate;
     adaptiveColorKey = desc;
     const cfg = readConfig();
-    if (!cfg.defaultColorRGBA) {
+    if (overlayLabel && !cfg.defaultColorRGBA) {
+      try {
+        overlayLabel.setTextColor_(candidate);
+      } catch (e) {}
+    }
+    const segments = parseCode(cfg.code, new Date());
+    if (segmentsNeedAdaptiveColor(cfg, segments)) {
       lastRenderedKey = null;
       tick(true);
     }
-  } catch (e) {}
+  }
+  return candidate;
 }
 
 // -------------------- Hooks --------------------
 
 hook('STUIStatusBarStringView', 'applyStyleAttributes:', (self, orig, arg1) => {
-  captureAdaptiveColor(arg1);
+  const styleColor = captureAdaptiveColor(arg1);
   if (isActive && readConfig().position === 'Clock') {
     let txt = null;
     try {
       txt = self.text();
     } catch (e) {}
     if (isTrackedView(self) || isClockString(txt)) {
+      if (styleColor) {
+        try {
+          self.setTextColor_(styleColor);
+        } catch (e) {}
+      }
       return;
     }
   }

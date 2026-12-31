@@ -410,12 +410,12 @@ static NSString *number_text(double v, double step) { return step >= 1 ? [NSStri
         UITextView *codeView = [UITextView new];
         codeView.translatesAutoresizingMaskIntoConstraints = NO;
         codeView.text = _liveText[key] ?: [value description];
-        codeView.font = [UIFont monospacedSystemFontOfSize:13 weight:UIFontWeightRegular];
+        codeView.font = [UIFont monospacedSystemFontOfSize:14 weight:UIFontWeightRegular];
         codeView.textColor = UIColor.labelColor;
         codeView.backgroundColor = UIColor.tertiarySystemFillColor;
         codeView.layer.cornerRadius = 10;
         codeView.layer.cornerCurve = kCACornerCurveContinuous;
-        codeView.textContainerInset = UIEdgeInsetsMake(8, 8, 8, 8);
+        codeView.textContainerInset = UIEdgeInsetsMake(10, 10, 10, 10);
         codeView.autocorrectionType = UITextAutocorrectionTypeNo;
         codeView.autocapitalizationType = UITextAutocapitalizationTypeNone;
         codeView.spellCheckingType = UITextSpellCheckingTypeNo;
@@ -432,7 +432,7 @@ static NSString *number_text(double v, double step) { return step >= 1 ? [NSStri
         ];
         [bar sizeToFit];
         codeView.inputAccessoryView = bar;
-        [codeView.heightAnchor constraintEqualToConstant:96].active = YES;
+        [codeView.heightAnchor constraintEqualToConstant:160].active = YES;
         _codeView = codeView;
 
         NSMutableArray<UIView *> *arranged = [@[headerRow, codeView] mutableCopy];

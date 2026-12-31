@@ -163,17 +163,19 @@ static NSAttributedString *buildAttributedString(NSArray<NSDictionary<NSString *
         BOOL italic = [seg[@"italic"] boolValue];
         UIFont *font = segmentFont(sz, w, italic);
 
-        UIColor *fg = colorFromRGBA(seg[@"color"]) ?: defFg;
+        UIColor *explicitFg = colorFromRGBA(seg[@"color"]);
+        if (!explicitFg && sConfig.hasDefaultColor) explicitFg = defFg;
+        UIColor *fg = explicitFg;
         if (seg[@"alpha"]) {
             CGFloat alpha = MAX(0.0, MIN(1.0, [seg[@"alpha"] doubleValue]));
-            fg = [fg colorWithAlphaComponent:alpha];
+            fg = [(explicitFg ?: defFg) colorWithAlphaComponent:alpha];
         }
 
         NSMutableDictionary *attrs = [@{
             NSFontAttributeName: font,
-            NSForegroundColorAttributeName: fg,
             NSParagraphStyleAttributeName: para,
         } mutableCopy];
+        if (fg) attrs[NSForegroundColorAttributeName] = fg;
 
         if (seg[@"offsetY"]) attrs[NSBaselineOffsetAttributeName] = seg[@"offsetY"];
         UIColor *bg = colorFromRGBA(seg[@"bgcolor"]);
@@ -237,6 +239,7 @@ static void nbLayoutOverlay(NSAttributedString *attributed, NSInteger lines) {
     @try {
         sOverlayLabel.numberOfLines = lines;
         sOverlayLabel.textAlignment = sConfig.alignment;
+        sOverlayLabel.textColor = defaultForegroundColor();
         if (attributed) sOverlayLabel.attributedText = attributed;
 
         CGFloat hostW = sOverlayLabel.superview.bounds.size.width;
@@ -337,22 +340,29 @@ static void startRefreshTimer(void) {
     dispatch_resume(sRefreshTimer);
 }
 
-static void captureAdaptiveColor(id attributes) {
-    if (!attributes) return;
+static UIColor *captureAdaptiveColor(id attributes) {
+    if (!attributes) return nil;
     static CFAbsoluteTime lastCheck = 0;
     CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
-    if (now - lastCheck < 0.2) return;
+    if (now - lastCheck < 0.2) return sAdaptiveColor;
     lastCheck = now;
     @try {
         id candidate = [attributes valueForKey:@"textColor"];
-        if ([candidate isKindOfClass:[UIColor class]] && !(sAdaptiveColor && [candidate isEqual:sAdaptiveColor])) {
-            sAdaptiveColor = candidate;
-            if (!sConfig.hasDefaultColor) {
-                sLastRenderedKey = nil;
-                tickRefresh();
+        if ([candidate isKindOfClass:[UIColor class]]) {
+            if (!(sAdaptiveColor && [candidate isEqual:sAdaptiveColor])) {
+                sAdaptiveColor = candidate;
+                if (sOverlayLabel && !sConfig.hasDefaultColor) {
+                    sOverlayLabel.textColor = candidate;
+                }
+                if (!sConfig.hasDefaultColor) {
+                    sLastRenderedKey = nil;
+                    tickRefresh();
+                }
             }
+            return candidate;
         }
     } @catch (__unused NSException *e) {}
+    return sAdaptiveColor;
 }
 
 #pragma mark - Clock Detection & Hooks
@@ -387,8 +397,11 @@ static BOOL isClockString(NSString *text) {
 %hook STUIStatusBarStringView
 
 - (void)applyStyleAttributes:(id)arg1 {
-    captureAdaptiveColor(arg1);
+    UIColor *styleColor = captureAdaptiveColor(arg1);
     if (sConfig.position == NiceBarPosClock && ([sTrackedTimeViews containsObject:self] || isClockString(self.text))) {
+        if (styleColor) {
+            @try { self.textColor = styleColor; } @catch (__unused NSException *e) {}
+        }
         return;
     }
     %orig;
