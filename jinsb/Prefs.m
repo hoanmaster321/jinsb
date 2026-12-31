@@ -77,7 +77,9 @@ static NSDictionary<NSString *, NSArray<NSDictionary *> *> *Schema(void) {
             SW(@"hideLabels", @"Hide icon names on the home screen", YES),
             SW(@"hideLabelsFolders", @"Hide icon names in folders", YES),
             SW(@"hideLabelsAppLibrary", @"Hide icon names in the App Library", YES),
-            NOTE(@"These three take effect at the next injection. Everything else is set in Atria's own editor on the home screen."),
+            SW(@"showWelcome", @"Welcome text on the first page", YES),
+            SW(@"showWeatherIcon", @"Weather icon next to the welcome text", YES),
+            NOTE(@"These take effect at the next injection. Everything else is set in Atria's own editor on the home screen."),
         ],
         @"RealActionButton": @[
             CH(@"single", @"One press", @"Flashlight", @"Nothing", @"As when held", @"Flashlight", @"Camera", @"Silent mode", @"Screenshot", @"Lock", @"ClipLog", @"App", @"Shortcut"),
@@ -916,6 +918,7 @@ static NSDictionary *stored(void) {
     for (NSString *k in all) if (ours(k)) m[k] = all[k]; return m;
 }
 void prefs_keep_copy(void) {
+    static BOOL done; if (done) return; done = YES;      // (main thread: the window or a shortcut, whichever is first)
     NSDictionary *copy = [NSDictionary dictionaryWithContentsOfFile:copy_path()], *now = stored(); int restored = 0;
     for (NSString *k in copy) if (ours(k) && !now[k]) { [NSUserDefaults.standardUserDefaults setObject:copy[k] forKey:k]; restored++; }
     rl_log(@"[PREFS] %lu settings stored%@", (unsigned long)now.count, restored ? [NSString stringWithFormat:@", %d more were missing and came back from the copy", restored] : @"");

@@ -254,7 +254,7 @@ info.update({
     'CFBundleInfoDictionaryVersion': '6.0',
     'CFBundleName': 'jinsb',
     'CFBundlePackageType': 'APPL',
-    'CFBundleShortVersionString': '2.1.1',
+    'CFBundleShortVersionString': '2.2.1',
     'CFBundleVersion': '1',
     'CFBundleSupportedPlatforms': ['iPhoneOS'],
     'DTPlatformName': 'iphoneos',

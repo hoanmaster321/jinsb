@@ -410,6 +410,7 @@ static int bootstrap_main(void);
 static void *bootstrap_thread(void *p) { *(int *)p = bootstrap_main(); return NULL; }
 // The work runs on a fresh thread: it is the fake owner of the dummy's mutex, and as the newest thread of the task
 // its kernel thread is found without walking past other threads.
+double g_inj_latest;       // SpringBoard is not touched after this time (0: no limit)
 int inject_bootstrap(void) { int r = -1; pthread_t t; if (pthread_create(&t, NULL, bootstrap_thread, &r)) return -1; pthread_join(t, NULL); return r; }
 
 // ---------------- injection offsets, found on the device ----------------
@@ -697,6 +698,8 @@ static int bootstrap_main(void) {
     if (!X && g_live && usable[0]) { X = ths[0]; X_tro = tros[0]; L(@"[INJ] no thread moved; taking the main thread"); }
     if (!X) for (int i = 1; i < nth && !X; i++) if (usable[i] == 2) { X = ths[i]; X_tro = tros[i]; L(@"[INJ] no thread moved; taking an idle one"); }
     CHECK(X, "no usable SpringBoard thread right now - try again");
+    {       // started by a shortcut: iOS stops the app about 30 s after its start, which must not happen from here on
+      CHECK(!g_inj_latest || CFAbsoluteTimeGetCurrent() < g_inj_latest, "this took too long for a start in the background; nothing was changed. Try again, or open jinsb and tap Inject"); }
     g_X = X; STEP("signer ready; borrowing SpringBoard thread 0x%llx", X);
 
     // target mode: every candidate thread is armed (which of them runs first after the app is opened is not known);

@@ -51,15 +51,40 @@ static NSString *clHash(NSString *path, unsigned long long *size) {
     NSData *d = [NSData dataWithContentsOfFile:path options:NSDataReadingMappedIfSafe error:nil]; *size = d.length; if (!d.length) return nil;
     unsigned char h[CC_SHA256_DIGEST_LENGTH]; CC_SHA256(d.bytes, (CC_LONG)d.length, h); NSMutableString *s = [NSMutableString string]; for (int i = 0; i < 16; i++) [s appendFormat:@"%02x", h[i]]; return s;
 }
+// What was copied may only be promised: SpringBoard then waits for the app that copied it, for as long as that takes (30 s
+// and more, 31 Dec 2026: the keyboard stood still and SpringBoard was restarted). So nothing of it is read on the main
+// thread: an operation queue in SpringBoard does it, and its result is looked for from time to time.
+@interface NSObject (ClipLogOperation)
+- (id)initWithTarget:(id)target selector:(SEL)selector object:(id)object; - (void)addOperation:(id)operation; - (id)result; - (BOOL)isFinished; - (void)setMaxConcurrentOperationCount:(NSInteger)count;
+@end
+static void clArrived(void);
+static void clWait(id op, NSInteger change, int left, void (^take)(id)) {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        @try {
+            if (change != clSeen) return;                                   // something else was copied since
+            if (![op isFinished]) { if (left > 0) clWait(op, change, left - 1, take); else NSLog(@"[ClipLog] the app that copied did not hand it over"); return; }
+            take([op result]); clArrived();
+        } @catch (NSException *e) { NSLog(@"[ClipLog] pasteboard: %@", e); }
+    });
+}
+static void clFetch(id target, SEL sel, id arg, void (^take)(id)) {
+    static id queue; if (!queue) { queue = [objc_getClass("NSOperationQueue") new]; [queue setMaxConcurrentOperationCount:3]; }
+    id op = [[objc_getClass("NSInvocationOperation") alloc] initWithTarget:target selector:sel object:arg]; if (!op) return;
+    [queue addOperation:op]; clWait(op, clSeen, 80, take);
+}
+static void clTakeText(UIPasteboard *pb) { clFetch(pb, @selector(string), nil, ^(id s) { if ([s length] && [s length] < 100000) clAdd([@{ @"text": [s copy] } mutableCopy]); }); }
 static BOOL clTakeImage(UIPasteboard *pb, NSArray *types) {
     NSArray *known = @[ @[@"com.compuserve.gif", @"gif"], @[@"public.png", @"png"], @[@"public.jpeg", @"jpg"], @[@"public.heic", @"heic"], @[@"org.webmproject.webp", @"webp"], @[@"public.tiff", @"tiff"] ];
     for (NSArray *k in known) {
         if (![types containsObject:k[0]]) continue;
-        NSString *file = [NSString stringWithFormat:@"%.0f.%@", [[NSDate date] timeIntervalSince1970] * 1000, k[1]], *path = [clFolder() stringByAppendingPathComponent:file];
-        id data = [pb dataForPasteboardType:k[0]]; if (!data || ![data writeToFile:path atomically:YES]) continue;       // (written by SpringBoard: the bytes do not come through here)
-        unsigned long long size = 0; NSString *hash = clHash(path, &size);
-        if (!hash || size > 30000000) { unlink(path.fileSystemRepresentation); NSLog(@"[ClipLog] image left out (%llu bytes)", size); return YES; }
-        clAdd([@{ @"file": file, @"type": k[0], @"hash": hash, @"size": @(size) } mutableCopy]); NSLog(@"[ClipLog] image, %llu KB", size / 1024); return YES;
+        clFetch(pb, @selector(dataForPasteboardType:), k[0], ^(id data) {
+            NSString *file = [NSString stringWithFormat:@"%.0f.%@", [[NSDate date] timeIntervalSince1970] * 1000, k[1]], *path = [clFolder() stringByAppendingPathComponent:file];
+            if (![data length] || ![data writeToFile:path atomically:YES]) { NSLog(@"[ClipLog] no image data"); return; }       // (written by SpringBoard: the bytes do not come through here)
+            unsigned long long size = 0; NSString *hash = clHash(path, &size);
+            if (!hash || size > 30000000) { unlink(path.fileSystemRepresentation); NSLog(@"[ClipLog] image left out (%llu bytes)", size); return; }
+            clAdd([@{ @"file": file, @"type": k[0], @"hash": hash, @"size": @(size) } mutableCopy]); NSLog(@"[ClipLog] image, %llu KB", size / 1024);
+        });
+        return YES;
     }
     return NO;
 }
@@ -69,8 +94,14 @@ static void clLook(void) {
         NSArray *types = pb.pasteboardTypes; if (!types.count) return;
         for (NSString *t in types) if ([t hasSuffix:@"ConcealedType"] || [t hasSuffix:@"TransientType"]) return;           // a password manager asks not to keep it
         if (rl_pref_bool(CL, "images") && clTakeImage(pb, types)) return;
-        NSString *s = pb.string; if (s.length && s.length < 100000) clAdd([@{ @"text": [s copy] } mutableCopy]);
+        clTakeText(pb);
     } @catch (NSException *e) { NSLog(@"[ClipLog] pasteboard: %@", e); }
+}
+
+// The word of a change can come before SpringBoard's pasteboard knows of it (the count is still the old one).
+static void clLookAgain(NSInteger seen, int turn) {
+    static const double after[3] = { 0.3, 0.7, 2 }; if (turn >= 3) return;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(after[turn] * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (clSeen != seen) return; clLook(); if (clSeen == seen) clLookAgain(seen, turn + 1); });
 }
 
 // ---- the panel ----
@@ -79,6 +110,7 @@ static void clLook(void) {
 @end
 static UIWindow *clWindow, *clStrip; static CLPanel *clPanel; static BOOL clOpen;
 static NSCache *clThumbs;
+static void clArrived(void) { if (clOpen) [clPanel.table reloadData]; }
 
 static UIWindowScene *clScene(void) {       // SpringBoard's scene on the display in use (the iPhone Duo has two)
     @try { id m = [(id)[UIApplication sharedApplication] windowSceneManager]; id s = [m activeDisplayWindowScene]; if (s) return s; } @catch (NSException *e) {}
@@ -256,7 +288,7 @@ static void clPlaceStrip(void) {
 %ctor {
     clLoad(); clThumbs = [NSCache new]; clThumbs.countLimit = 60;
     static int t1, t2;
-    notify_register_dispatch("com.apple.pasteboard.notify.changed", &t1, dispatch_get_main_queue(), ^(int t) { clLook(); });       // told of a change: nothing asks all the time
+    notify_register_dispatch("com.apple.pasteboard.notify.changed", &t1, dispatch_get_main_queue(), ^(int t) { clLook(); clLookAgain(clSeen, 0); });       // told of a change: nothing asks all the time
     notify_register_dispatch("com.34306.cliplog.toggle", &t2, dispatch_get_main_queue(), ^(int t) { @try { clShow(); } @catch (NSException *e) { NSLog(@"[ClipLog] panel: %@", e); } });
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ @try { clSeen = [UIPasteboard generalPasteboard].changeCount; } @catch (NSException *e) {} clPlaceSwipe(); clPlaceStrip(); });
     rl_pref_changed(CL, ^{ clPlaceSwipe(); clPlaceStrip(); });

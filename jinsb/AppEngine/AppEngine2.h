@@ -12,6 +12,7 @@
 #define g_inj_armed ae2_g_inj_armed
 #define g_inj_excname ae2_g_inj_excname
 #define g_inj_excport ae2_g_inj_excport
+#define g_inj_latest ae2_g_inj_latest
 #define g_inj_local ae2_g_inj_local
 #define g_inj_main_thread_port ae2_g_inj_main_thread_port
 #define g_inj_ready ae2_g_inj_ready
