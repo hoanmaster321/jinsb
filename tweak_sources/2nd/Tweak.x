@@ -1,4 +1,4 @@
-@import UIKit;
+#import <UIKit/UIKit.h>
 #import "Tweak.h"
 
 #pragma mark - Configuration & State

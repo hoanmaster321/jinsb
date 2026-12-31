@@ -1,7 +1,7 @@
 #ifndef SECOND_LINE_TWEAK_H
 #define SECOND_LINE_TWEAK_H
 
-@import UIKit;
+#import <UIKit/UIKit.h>
 
 @interface STUIStatusBarStringView : UILabel
 @property (nonatomic) NSTextAlignment textAlignment;
