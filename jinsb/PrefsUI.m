@@ -6,6 +6,81 @@
 #import "Script.h"
 #import "AppInject.h"
 
+// ---------------- full-screen code editor ----------------
+@interface CodeEditorViewController : UIViewController
+@property (nonatomic, copy) NSString *initialText;
+@property (nonatomic, copy) void (^onSave)(NSString *text);
+@end
+
+@implementation CodeEditorViewController {
+    UITextView *_textView;
+}
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.view.backgroundColor = UIColor.systemBackgroundColor;
+    self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:T(@"Cancel") style:UIBarButtonItemStylePlain target:self action:@selector(cancelTapped)];
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:T(@"Done") style:UIBarButtonItemStyleDone target:self action:@selector(doneTapped)];
+
+    _textView = [UITextView new];
+    _textView.translatesAutoresizingMaskIntoConstraints = NO;
+    _textView.text = _initialText ?: @"";
+    _textView.font = [UIFont monospacedSystemFontOfSize:14 weight:UIFontWeightRegular];
+    _textView.textColor = UIColor.labelColor;
+    _textView.backgroundColor = UIColor.systemBackgroundColor;
+    _textView.textContainer.lineBreakMode = NSLineBreakByCharWrapping;
+    _textView.textContainerInset = UIEdgeInsetsMake(12, 12, 12, 12);
+    _textView.autocorrectionType = UITextAutocorrectionTypeNo;
+    _textView.autocapitalizationType = UITextAutocapitalizationTypeNone;
+    _textView.spellCheckingType = UITextSpellCheckingTypeNo;
+    _textView.smartQuotesType = UITextSmartQuotesTypeNo;
+    _textView.smartDashesType = UITextSmartDashesTypeNo;
+    _textView.smartInsertDeleteType = UITextSmartInsertDeleteTypeNo;
+    _textView.alwaysBounceVertical = YES;
+
+    UIToolbar *bar = [[UIToolbar alloc] initWithFrame:CGRectMake(0, 0, 320, 44)];
+    bar.items = @[
+        [[UIBarButtonItem alloc] initWithTitle:T(@"Copy") style:UIBarButtonItemStylePlain target:self action:@selector(copyTapped)],
+        [[UIBarButtonItem alloc] initWithTitle:T(@"Paste") style:UIBarButtonItemStylePlain target:self action:@selector(pasteTapped)],
+        [[UIBarButtonItem alloc] initWithTitle:T(@"Clear") style:UIBarButtonItemStylePlain target:self action:@selector(clearTapped)],
+        [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace target:nil action:nil],
+        [[UIBarButtonItem alloc] initWithTitle:T(@"Done") style:UIBarButtonItemStyleDone target:self action:@selector(doneTapped)],
+    ];
+    [bar sizeToFit];
+    _textView.inputAccessoryView = bar;
+
+    [self.view addSubview:_textView];
+    UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
+    [NSLayoutConstraint activateConstraints:@[
+        [_textView.topAnchor constraintEqualToAnchor:safe.topAnchor],
+        [_textView.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor],
+        [_textView.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor],
+        [_textView.bottomAnchor constraintEqualToAnchor:self.view.keyboardLayoutGuide.topAnchor],
+    ]];
+}
+- (void)viewDidAppear:(BOOL)animated {
+    [super viewDidAppear:animated];
+    [_textView becomeFirstResponder];
+}
+- (void)copyTapped {
+    UIPasteboard.generalPasteboard.string = _textView.text ?: @"";
+}
+- (void)pasteTapped {
+    NSString *s = UIPasteboard.generalPasteboard.string;
+    if (s.length) [_textView replaceRange:_textView.selectedTextRange withText:s];
+}
+- (void)clearTapped {
+    _textView.text = @"";
+}
+- (void)cancelTapped {
+    [self dismissViewControllerAnimated:YES completion:nil];
+}
+- (void)doneTapped {
+    NSString *result = _textView.text ?: @"";
+    if (_onSave) _onSave(result);
+    [self dismissViewControllerAnimated:YES completion:nil];
+}
+@end
+
 // ---------------- one tweak's settings ----------------
 @interface TweakPrefsViewController () <UITextFieldDelegate, UITextViewDelegate>
 @property (nonatomic, copy) NSString *tweak;
@@ -35,12 +110,17 @@
     [_previewTimer invalidate];
     _previewTimer = nil;
 }
+- (BOOL)isNiceBarTweak {
+    return [_tweak isEqualToString:@"NiceBar"] || [_tweak isEqualToString:@"com.hoanmaster321.nicebar"];
+}
 - (BOOL)hasPreview {
-    return [_tweak isEqualToString:@"2nd"] || [_tweak isEqualToString:@"NiceBar"];
+    return [_tweak isEqualToString:@"2nd"] || [self isNiceBarTweak];
 }
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
+    self.tableView.rowHeight = UITableViewAutomaticDimension;
+    self.tableView.estimatedRowHeight = 200;
     self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:T(@"Defaults") style:UIBarButtonItemStylePlain target:self action:@selector(defaults)];
     if ([self hasPreview]) {
         [self setupPreviewHeader];
@@ -50,7 +130,7 @@
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
     [self refreshPreview];
-    if ([_tweak isEqualToString:@"NiceBar"] && !_previewTimer) {
+    if ([self isNiceBarTweak] && !_previewTimer) {
         __weak typeof(self) me = self;
         _previewTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 repeats:YES block:^(NSTimer *timer) {
             TweakPrefsViewController *strong = me;
@@ -224,26 +304,79 @@ static NSAttributedString *nicebar_attributed_from_segments(
     }
     return [UIMenu menuWithTitle:T(@"Templates") children:actions];
 }
+- (void)updateCodeViewHeight {
+    if (!self.tableView.window) return;
+    [UIView performWithoutAnimation:^{
+        [self.tableView beginUpdates];
+        [self.tableView endUpdates];
+    }];
+}
+- (void)copyInlineCode {
+    if (_codeView) UIPasteboard.generalPasteboard.string = _codeView.text ?: @"";
+}
+- (void)pasteInlineCode {
+    if (!_codeView) return;
+    NSString *s = UIPasteboard.generalPasteboard.string;
+    if (s.length) {
+        [_codeView replaceRange:_codeView.selectedTextRange withText:s];
+        [self textViewDidChange:_codeView];
+    }
+}
+- (void)openFullscreenEditor {
+    if (!_codeView) return;
+    NSString *key = _codeView.accessibilityIdentifier ?: @"code";
+    NSString *title = nil;
+    for (NSDictionary *r in _rows) {
+        if ([r[@"key"] isEqualToString:key]) { title = T(r[@"title"]); break; }
+    }
+    CodeEditorViewController *editor = [CodeEditorViewController new];
+    editor.title = title ?: T(@"Format Code");
+    editor.initialText = _codeView.text ?: (_liveText[key] ?: [prefs_get(_tweak, key) description]);
+    __weak typeof(self) me = self;
+    NSString *tweak = _tweak;
+    editor.onSave = ^(NSString *text) {
+        TweakPrefsViewController *strong = me;
+        if (!strong) return;
+        strong->_liveText[key] = text ?: @"";
+        if (strong->_codeView) strong->_codeView.text = text ?: @"";
+        prefs_set(tweak, key, text.length ? text : nil);
+        if (!text.length && strong->_codeView) {
+            NSString *def = [prefs_get(tweak, key) description];
+            strong->_codeView.text = def;
+            [strong->_liveText removeObjectForKey:key];
+        }
+        if (strong->_templatesButton && [strong isNiceBarTweak]) {
+            strong->_templatesButton.menu = [strong nicebarTemplatesMenuForKey:key tweak:tweak];
+        }
+        [strong updateCodeViewHeight];
+        [strong refreshPreview];
+    };
+    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:editor];
+    nav.modalPresentationStyle = UIModalPresentationFullScreen;
+    [self presentViewController:nav animated:YES completion:nil];
+}
 - (void)applyNiceBarTemplate:(NSString *)codeStr forKey:(NSString *)key tweak:(NSString *)tweak {
     _liveText[key] = codeStr;
     if (_codeView) _codeView.text = codeStr;
     prefs_set(tweak, key, codeStr);
     if (_templatesButton) _templatesButton.menu = [self nicebarTemplatesMenuForKey:key tweak:tweak];
+    [self updateCodeViewHeight];
     [self refreshPreview];
 }
 - (void)refreshPreview {
     if (!_previewLabel) return;
-    if ([_tweak isEqualToString:@"NiceBar"]) {
-        NSString *code = _liveText[@"code"] ?: [prefs_get(@"NiceBar", @"code") description];
-        CGFloat defaultSize = MAX(4.0, [prefs_get(@"NiceBar", @"defaultSize") doubleValue]);
-        UIFontWeight defaultWeight = font_weight_for_choice(rl_pref_choice("NiceBar", "defaultWeight"), UIFontWeightSemibold);
-        NSString *cSpec = _liveText[@"defaultColor"] ?: [prefs_get(@"NiceBar", @"defaultColor") description];
+    if ([self isNiceBarTweak]) {
+        const char *tw = _tweak.UTF8String;
+        NSString *code = _liveText[@"code"] ?: [prefs_get(_tweak, @"code") description];
+        CGFloat defaultSize = MAX(4.0, [prefs_get(_tweak, @"defaultSize") doubleValue]);
+        UIFontWeight defaultWeight = font_weight_for_choice(rl_pref_choice(tw, "defaultWeight"), UIFontWeightSemibold);
+        NSString *cSpec = _liveText[@"defaultColor"] ?: [prefs_get(_tweak, @"defaultColor") description];
         UIColor *defaultColor = preview_color_for_spec(cSpec);
-        CGFloat spacing = [prefs_get(@"NiceBar", @"lineSpacing") doubleValue];
-        CGFloat offsetX = [prefs_get(@"NiceBar", @"offsetX") doubleValue];
-        CGFloat offsetY = [prefs_get(@"NiceBar", @"offsetY") doubleValue];
+        CGFloat spacing = [prefs_get(_tweak, @"lineSpacing") doubleValue];
+        CGFloat offsetX = [prefs_get(_tweak, @"offsetX") doubleValue];
+        CGFloat offsetY = [prefs_get(_tweak, @"offsetY") doubleValue];
 
-        int pos = rl_pref_choice("NiceBar", "position");
+        int pos = rl_pref_choice(tw, "position");
         NSString *posName = @"Clock";
         CGFloat biasX = 0.0;
         if (pos == 1) { posName = @"Top Left"; biasX = -40.0; }
@@ -251,7 +384,7 @@ static NSAttributedString *nicebar_attributed_from_segments(
         else if (pos == 3) { posName = @"Top Right"; biasX = 40.0; }
 
         NSTextAlignment align = NSTextAlignmentCenter;
-        switch (rl_pref_choice("NiceBar", "align")) {
+        switch (rl_pref_choice(tw, "align")) {
             case 0: align = NSTextAlignmentLeft; break;
             case 2: align = NSTextAlignmentRight; break;
             default: align = NSTextAlignmentCenter; break;
@@ -387,8 +520,8 @@ static NSString *number_text(double v, double step) { return step >= 1 ? [NSStri
         title.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
         title.numberOfLines = 0;
 
-        UIView *headerRow = title;
-        if ([_tweak isEqualToString:@"NiceBar"]) {
+        NSMutableArray<UIView *> *headerItems = [@[title] mutableCopy];
+        if ([self isNiceBarTweak]) {
             UIButtonConfiguration *mc = [UIButtonConfiguration tintedButtonConfiguration];
             mc.title = T(@"Templates");
             mc.image = [UIImage systemImageNamed:@"sparkles"];
@@ -400,22 +533,35 @@ static NSString *number_text(double v, double step) { return step >= 1 ? [NSStri
             menuBtn.showsMenuAsPrimaryAction = YES;
             [menuBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
             _templatesButton = menuBtn;
-            UIStackView *hr = [[UIStackView alloc] initWithArrangedSubviews:@[title, menuBtn]];
-            hr.axis = UILayoutConstraintAxisHorizontal;
-            hr.alignment = UIStackViewAlignmentCenter;
-            hr.spacing = 8;
-            headerRow = hr;
+            [headerItems addObject:menuBtn];
         }
+        UIButtonConfiguration *ec = [UIButtonConfiguration tintedButtonConfiguration];
+        ec.image = [UIImage systemImageNamed:@"arrow.up.left.and.arrow.down.right"];
+        ec.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
+        ec.buttonSize = UIButtonConfigurationSizeSmall;
+        UIButton *expandBtn = [UIButton buttonWithConfiguration:ec primaryAction:[UIAction actionWithHandler:^(UIAction *a) {
+            [me openFullscreenEditor];
+        }]];
+        [expandBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+        [headerItems addObject:expandBtn];
+
+        UIStackView *hr = [[UIStackView alloc] initWithArrangedSubviews:headerItems];
+        hr.axis = UILayoutConstraintAxisHorizontal;
+        hr.alignment = UIStackViewAlignmentCenter;
+        hr.spacing = 8;
+        UIView *headerRow = hr;
 
         UITextView *codeView = [UITextView new];
         codeView.translatesAutoresizingMaskIntoConstraints = NO;
         codeView.text = _liveText[key] ?: [value description];
-        codeView.font = [UIFont monospacedSystemFontOfSize:14 weight:UIFontWeightRegular];
+        codeView.font = [UIFont monospacedSystemFontOfSize:13.5 weight:UIFontWeightRegular];
         codeView.textColor = UIColor.labelColor;
         codeView.backgroundColor = UIColor.tertiarySystemFillColor;
         codeView.layer.cornerRadius = 10;
         codeView.layer.cornerCurve = kCACornerCurveContinuous;
-        codeView.textContainerInset = UIEdgeInsetsMake(10, 10, 10, 10);
+        codeView.textContainer.lineBreakMode = NSLineBreakByCharWrapping;
+        codeView.textContainerInset = UIEdgeInsetsMake(10, 8, 10, 8);
+        codeView.scrollEnabled = NO;
         codeView.autocorrectionType = UITextAutocorrectionTypeNo;
         codeView.autocapitalizationType = UITextAutocapitalizationTypeNone;
         codeView.spellCheckingType = UITextSpellCheckingTypeNo;
@@ -427,16 +573,19 @@ static NSString *number_text(double v, double step) { return step >= 1 ? [NSStri
 
         UIToolbar *bar = [[UIToolbar alloc] initWithFrame:CGRectMake(0, 0, 320, 44)];
         bar.items = @[
+            [[UIBarButtonItem alloc] initWithTitle:T(@"Copy") style:UIBarButtonItemStylePlain target:self action:@selector(copyInlineCode)],
+            [[UIBarButtonItem alloc] initWithTitle:T(@"Paste") style:UIBarButtonItemStylePlain target:self action:@selector(pasteInlineCode)],
+            [[UIBarButtonItem alloc] initWithTitle:T(@"Full Screen") style:UIBarButtonItemStylePlain target:self action:@selector(openFullscreenEditor)],
             [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace target:nil action:nil],
             [[UIBarButtonItem alloc] initWithTitle:T(@"Done") style:UIBarButtonItemStyleDone target:self action:@selector(dismissKeyboard)],
         ];
         [bar sizeToFit];
         codeView.inputAccessoryView = bar;
-        [codeView.heightAnchor constraintEqualToConstant:160].active = YES;
+        [codeView.heightAnchor constraintGreaterThanOrEqualToConstant:180].active = YES;
         _codeView = codeView;
 
         NSMutableArray<UIView *> *arranged = [@[headerRow, codeView] mutableCopy];
-        if ([_tweak isEqualToString:@"NiceBar"]) {
+        if ([self isNiceBarTweak]) {
             UIScrollView *scroll = [UIScrollView new];
             scroll.showsHorizontalScrollIndicator = NO;
             scroll.translatesAutoresizingMaskIntoConstraints = NO;
@@ -494,9 +643,10 @@ static NSString *number_text(double v, double step) { return step >= 1 ? [NSStri
     NSString *key = textView.accessibilityIdentifier;
     if (!key.length) return;
     _liveText[key] = textView.text ?: @"";
-    if (_templatesButton && [_tweak isEqualToString:@"NiceBar"]) {
+    if (_templatesButton && [self isNiceBarTweak]) {
         _templatesButton.menu = [self nicebarTemplatesMenuForKey:key tweak:_tweak];
     }
+    [self updateCodeViewHeight];
     [self refreshPreview];
 }
 - (void)textViewDidEndEditing:(UITextView *)textView {
@@ -506,9 +656,10 @@ static NSString *number_text(double v, double step) { return step >= 1 ? [NSStri
     NSString *text = textView.text;
     prefs_set(_tweak, key, text.length ? text : nil);
     if (!text.length) textView.text = [prefs_get(_tweak, key) description];
-    if (_templatesButton && [_tweak isEqualToString:@"NiceBar"]) {
+    if (_templatesButton && [self isNiceBarTweak]) {
         _templatesButton.menu = [self nicebarTemplatesMenuForKey:key tweak:_tweak];
     }
+    [self updateCodeViewHeight];
     [self refreshPreview];
 }
 @end

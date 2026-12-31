@@ -212,8 +212,11 @@ NSArray<NSDictionary *> *sources_prefs_schema(NSString *identifier) {
     for (NSDictionary *r in rows) {
         if (![r isKindOfClass:NSDictionary.class]) continue;
         NSNumber *kind = kinds[text(r[@"kind"]) ?: @""]; NSString *title = text(r[@"title"]) ?: text(r[@"key"]); if (!kind || !title) continue;
-        if (kind.integerValue == PrefText && [r[@"multiline"] respondsToSelector:@selector(boolValue)] && [r[@"multiline"] boolValue]) kind = @(PrefCode);
-        NSMutableDictionary *m = [@{ @"key": text(r[@"key"]) ?: @"", @"title": title, @"kind": kind } mutableCopy];
+        NSString *keyStr = text(r[@"key"]) ?: @"";
+        NSString *defStr = text(r[@"default"]);
+        BOOL isMultiline = [r[@"multiline"] respondsToSelector:@selector(boolValue)] && [r[@"multiline"] boolValue];
+        if (kind.integerValue == PrefText && (isMultiline || [[keyStr lowercaseString] isEqualToString:@"code"] || defStr.length >= 40)) kind = @(PrefCode);
+        NSMutableDictionary *m = [@{ @"key": keyStr, @"title": title, @"kind": kind } mutableCopy];
         if (kind.integerValue != PrefNote && ![m[@"key"] length]) continue;
         id def = r[@"default"];
         switch ((PrefKind)kind.integerValue) {
