@@ -7,13 +7,14 @@
 #import "AppInject.h"
 
 // ---------------- one tweak's settings ----------------
-@interface TweakPrefsViewController () <UITextFieldDelegate>
+@interface TweakPrefsViewController () <UITextFieldDelegate, UITextViewDelegate>
 @property (nonatomic, copy) NSString *tweak;
 @end
 
 @implementation TweakPrefsViewController {
     NSArray<NSDictionary *> *_rows;
     UILabel *_previewLabel;
+    UITextView *_codeView;
     NSMutableDictionary<NSString *, NSString *> *_liveText;
     NSMutableDictionary<NSString *, UIView *> *_swatches;
     NSTimer *_previewTimer;
@@ -113,6 +114,8 @@
 }
 static UIFontWeight font_weight_for_choice(int choice, UIFontWeight fallback) {
     switch (choice) {
+        case -2: return UIFontWeightUltraLight;
+        case -1: return UIFontWeightLight;
         case 0: return UIFontWeightRegular;
         case 1: return UIFontWeightMedium;
         case 2: return UIFontWeightSemibold;
@@ -121,6 +124,15 @@ static UIFontWeight font_weight_for_choice(int choice, UIFontWeight fallback) {
         default: return fallback;
     }
 }
+static UIFont *nicebar_preview_font(CGFloat size, UIFontWeight weight, BOOL italic) {
+    UIFont *base = [UIFont systemFontOfSize:size weight:weight];
+    if (!italic) return base;
+    @try {
+        UIFontDescriptor *desc = [base.fontDescriptor fontDescriptorWithSymbolicTraits:UIFontDescriptorTraitItalic];
+        if (desc) return [UIFont fontWithDescriptor:desc size:size];
+    } @catch (__unused NSException *e) {}
+    return [UIFont italicSystemFontOfSize:size];
+}
 static UIColor *preview_color_for_spec(NSString *spec) {
     CGFloat r = 0, g = 0, b = 0, a = 1;
     if (prefs_parse_color(spec, &r, &g, &b, &a)) {
@@ -128,23 +140,77 @@ static UIColor *preview_color_for_spec(NSString *spec) {
     }
     return UIColor.labelColor;
 }
+static UIColor *preview_color_from_rgba(NSArray<NSNumber *> *rgba) {
+    if (rgba.count < 4) return nil;
+    return [UIColor colorWithRed:rgba[0].doubleValue green:rgba[1].doubleValue blue:rgba[2].doubleValue alpha:rgba[3].doubleValue];
+}
+static NSAttributedString *nicebar_attributed_from_segments(
+    NSArray<NSDictionary<NSString *, id> *> *segments,
+    CGFloat defaultSize,
+    UIFontWeight defaultWeight,
+    UIColor *defaultColor,
+    CGFloat lineSpacing,
+    CGFloat defaultOffsetY,
+    NSTextAlignment align,
+    NSInteger *outLines
+) {
+    NSMutableParagraphStyle *para = [NSMutableParagraphStyle new];
+    para.alignment = align;
+    para.lineSpacing = lineSpacing;
+
+    NSMutableAttributedString *str = [NSMutableAttributedString new];
+    NSInteger breaks = 0;
+    for (NSDictionary<NSString *, id> *seg in segments) {
+        NSString *text = seg[@"text"];
+        if (!text.length) continue;
+        for (NSUInteger i = 0; i < text.length; i++) {
+            if ([text characterAtIndex:i] == '\n') breaks++;
+        }
+
+        CGFloat sz = seg[@"size"] ? MAX(4.0, [seg[@"size"] doubleValue]) : defaultSize;
+        UIFontWeight w = seg[@"weight"] ? font_weight_for_choice([seg[@"weight"] intValue], defaultWeight) : defaultWeight;
+        BOOL italic = [seg[@"italic"] boolValue];
+        UIFont *font = nicebar_preview_font(sz, w, italic);
+
+        UIColor *fg = preview_color_from_rgba(seg[@"color"]) ?: defaultColor;
+        if (seg[@"alpha"]) {
+            CGFloat alpha = MAX(0.0, MIN(1.0, [seg[@"alpha"] doubleValue]));
+            fg = [fg colorWithAlphaComponent:alpha];
+        }
+
+        CGFloat offY = seg[@"offsetY"] ? [seg[@"offsetY"] doubleValue] : defaultOffsetY;
+        NSMutableDictionary *attrs = [@{
+            NSFontAttributeName: font,
+            NSForegroundColorAttributeName: fg,
+            NSParagraphStyleAttributeName: para,
+            NSBaselineOffsetAttributeName: @(offY),
+        } mutableCopy];
+
+        UIColor *bg = preview_color_from_rgba(seg[@"bgcolor"]);
+        if (bg) attrs[NSBackgroundColorAttributeName] = bg;
+        if (seg[@"kern"]) attrs[NSKernAttributeName] = seg[@"kern"];
+
+        [str appendAttributedString:[[NSAttributedString alloc] initWithString:text attributes:attrs]];
+    }
+    if (outLines) *outLines = 1 + breaks;
+    return str;
+}
 - (void)updateSwatchForKey:(NSString *)key spec:(NSString *)spec {
     UIView *swatch = _swatches[key];
     if (!swatch) return;
     swatch.backgroundColor = preview_color_for_spec(spec);
 }
+- (void)dismissKeyboard {
+    [self.view endEditing:YES];
+}
 - (void)refreshPreview {
     if (!_previewLabel) return;
     if ([_tweak isEqualToString:@"NiceBar"]) {
-        NSString *raw1 = _liveText[@"line1Format"] ?: [prefs_get(@"NiceBar", @"line1Format") description];
-        NSString *raw2 = _liveText[@"line2Format"] ?: [prefs_get(@"NiceBar", @"line2Format") description];
-        BOOL show2 = [prefs_get(@"NiceBar", @"showLine2") boolValue];
-        CGFloat size1 = MAX(4.0, [prefs_get(@"NiceBar", @"line1Size") doubleValue]);
-        CGFloat size2 = MAX(4.0, [prefs_get(@"NiceBar", @"line2Size") doubleValue]);
-        UIFontWeight w1 = font_weight_for_choice(rl_pref_choice("NiceBar", "line1Weight"), UIFontWeightSemibold);
-        UIFontWeight w2 = font_weight_for_choice(rl_pref_choice("NiceBar", "line2Weight"), UIFontWeightMedium);
-        NSString *c1Spec = _liveText[@"line1Color"] ?: [prefs_get(@"NiceBar", @"line1Color") description];
-        NSString *c2Spec = _liveText[@"line2Color"] ?: [prefs_get(@"NiceBar", @"line2Color") description];
+        NSString *code = _liveText[@"code"] ?: [prefs_get(@"NiceBar", @"code") description];
+        CGFloat defaultSize = MAX(4.0, [prefs_get(@"NiceBar", @"defaultSize") doubleValue]);
+        UIFontWeight defaultWeight = font_weight_for_choice(rl_pref_choice("NiceBar", "defaultWeight"), UIFontWeightSemibold);
+        NSString *cSpec = _liveText[@"defaultColor"] ?: [prefs_get(@"NiceBar", @"defaultColor") description];
+        UIColor *defaultColor = preview_color_for_spec(cSpec);
         CGFloat spacing = [prefs_get(@"NiceBar", @"lineSpacing") doubleValue];
         CGFloat offsetY = [prefs_get(@"NiceBar", @"offsetY") doubleValue];
 
@@ -155,37 +221,10 @@ static UIColor *preview_color_for_spec(NSString *spec) {
             default: align = NSTextAlignmentCenter; break;
         }
 
-        NSDate *now = [NSDate date];
-        NSString *line1 = prefs_nicebar_render_line(raw1.length ? raw1 : @"HH:mm", now, YES);
-        NSString *line2 = show2 ? prefs_nicebar_render_line(raw2 ?: @"", now, YES) : @"";
-
-        NSMutableParagraphStyle *para = [NSMutableParagraphStyle new];
-        para.alignment = align;
-        para.lineSpacing = spacing;
-
-        NSMutableAttributedString *str = [NSMutableAttributedString new];
-        [str appendAttributedString:[[NSAttributedString alloc] initWithString:line1 attributes:@{
-            NSFontAttributeName: [UIFont systemFontOfSize:size1 weight:w1],
-            NSForegroundColorAttributeName: preview_color_for_spec(c1Spec),
-            NSParagraphStyleAttributeName: para,
-            NSBaselineOffsetAttributeName: @(offsetY),
-        }]];
-        if (show2 && line2.length) {
-            [str appendAttributedString:[[NSAttributedString alloc] initWithString:@"\n" attributes:@{
-                NSParagraphStyleAttributeName: para,
-            }]];
-            [str appendAttributedString:[[NSAttributedString alloc] initWithString:line2 attributes:@{
-                NSFontAttributeName: [UIFont systemFontOfSize:size2 weight:w2],
-                NSForegroundColorAttributeName: preview_color_for_spec(c2Spec),
-                NSParagraphStyleAttributeName: para,
-                NSBaselineOffsetAttributeName: @(offsetY),
-            }]];
-        }
-        NSUInteger totalLines = [line1 componentsSeparatedByString:@"\n"].count;
-        if (show2 && line2.length) {
-            totalLines += [line2 componentsSeparatedByString:@"\n"].count;
-        }
-        _previewLabel.numberOfLines = (NSInteger)totalLines;
+        NSArray<NSDictionary<NSString *, id> *> *segments = prefs_nicebar_render_segments(code ?: @"", [NSDate date], YES);
+        NSInteger totalLines = 1;
+        NSAttributedString *str = nicebar_attributed_from_segments(segments, defaultSize, defaultWeight, defaultColor, spacing, offsetY, align, &totalLines);
+        _previewLabel.numberOfLines = totalLines;
         _previewLabel.textAlignment = align;
         _previewLabel.attributedText = str;
         return;
@@ -257,7 +296,7 @@ static NSString *number_text(double v, double step) { return step >= 1 ? [NSStri
         field.textAlignment = NSTextAlignmentRight; field.autocorrectionType = UITextAutocorrectionTypeNo; field.autocapitalizationType = UITextAutocapitalizationTypeNone; field.spellCheckingType = UITextSpellCheckingTypeNo;
         field.smartQuotesType = UITextSmartQuotesTypeNo; field.smartDashesType = UITextSmartDashesTypeNo; field.smartInsertDeleteType = UITextSmartInsertDeleteTypeNo;
         field.returnKeyType = UIReturnKeyDone; field.clearButtonMode = UITextFieldViewModeWhileEditing; field.delegate = self; field.textColor = UIColor.secondaryLabelColor;
-        BOOL isColorField = [key isEqualToString:@"line1Color"] || [key isEqualToString:@"line2Color"];
+        BOOL isColorField = [key isEqualToString:@"line1Color"] || [key isEqualToString:@"line2Color"] || [key isEqualToString:@"defaultColor"];
         if (isColorField) {
             UIView *wrap = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 22, 22)];
             UIView *swatch = [[UIView alloc] initWithFrame:CGRectMake(4, 4, 14, 14)];
@@ -298,10 +337,106 @@ static NSString *number_text(double v, double step) { return step >= 1 ? [NSStri
         button.menu = [UIMenu menuWithChildren:items]; button.showsMenuAsPrimaryAction = YES; button.changesSelectionAsPrimaryAction = YES;
         [button sizeToFit]; CGRect f = button.frame; f.size.width = MIN(MAX(f.size.width, 60), 220); f.size.height = 36; button.frame = f;
         cell.accessoryView = button;
+    } else if (kind == PrefCode) {
+        cell.textLabel.text = nil;
+        UILabel *title = [UILabel new];
+        title.text = T(r[@"title"]);
+        title.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
+        title.numberOfLines = 0;
+
+        UITextView *codeView = [UITextView new];
+        codeView.translatesAutoresizingMaskIntoConstraints = NO;
+        codeView.text = _liveText[key] ?: [value description];
+        codeView.font = [UIFont monospacedSystemFontOfSize:13 weight:UIFontWeightRegular];
+        codeView.textColor = UIColor.labelColor;
+        codeView.backgroundColor = UIColor.tertiarySystemFillColor;
+        codeView.layer.cornerRadius = 10;
+        codeView.layer.cornerCurve = kCACornerCurveContinuous;
+        codeView.textContainerInset = UIEdgeInsetsMake(8, 8, 8, 8);
+        codeView.autocorrectionType = UITextAutocorrectionTypeNo;
+        codeView.autocapitalizationType = UITextAutocapitalizationTypeNone;
+        codeView.spellCheckingType = UITextSpellCheckingTypeNo;
+        codeView.smartQuotesType = UITextSmartQuotesTypeNo;
+        codeView.smartDashesType = UITextSmartDashesTypeNo;
+        codeView.smartInsertDeleteType = UITextSmartInsertDeleteTypeNo;
+        codeView.delegate = self;
+        codeView.accessibilityIdentifier = key;
+
+        UIToolbar *bar = [[UIToolbar alloc] initWithFrame:CGRectMake(0, 0, 320, 44)];
+        bar.items = @[
+            [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace target:nil action:nil],
+            [[UIBarButtonItem alloc] initWithTitle:T(@"Done") style:UIBarButtonItemStyleDone target:self action:@selector(dismissKeyboard)],
+        ];
+        [bar sizeToFit];
+        codeView.inputAccessoryView = bar;
+        [codeView.heightAnchor constraintEqualToConstant:96].active = YES;
+        _codeView = codeView;
+
+        NSMutableArray<UIView *> *arranged = [@[title, codeView] mutableCopy];
+        if ([_tweak isEqualToString:@"NiceBar"]) {
+            NSArray<NSArray<NSString *> *> *presets = @[
+                @[@"NiceBarX", @"(text=HH:mm,size=15,bold=1)/n(text=E dd/MM,size=8.5)(text=\" · \",size=8.5)(text={bat}{chg},size=8.5,color=#34C759,bold=1)"],
+                @[@"Pro Net",  @"(text=HH:mm,size=14,bold=1)(text=:ss,size=9,color=#FF9500,y=1)/n(text={net},size=8,color=#32ADE6)"],
+                @[@"Orange",   @"(text=E,size=10,color=#F6941D,bold=1)(text=\" \",size=10)(text=HH:mm,size=14,bold=1)/n(text=dd/MM,size=8.5,color=#F6941D)(text=\" · \",size=8.5)(text={bat}{chg} {ram},size=8.5)"],
+                @[@"VIP",      @"(text=\"★ VIP\",size=9,color=#FFD700,bold=1)/n(text=HH:mm,size=14,bold=1)"],
+            ];
+            NSMutableArray<UIView *> *buttons = [NSMutableArray array];
+            for (NSArray<NSString *> *preset in presets) {
+                NSString *label = preset[0];
+                NSString *codeStr = preset[1];
+                UIButtonConfiguration *bc = [UIButtonConfiguration tintedButtonConfiguration];
+                bc.title = label;
+                bc.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
+                bc.buttonSize = UIButtonConfigurationSizeMini;
+                bc.contentInsets = NSDirectionalEdgeInsetsMake(4, 8, 4, 8);
+                UIButton *btn = [UIButton buttonWithConfiguration:bc primaryAction:[UIAction actionWithHandler:^(UIAction *a) {
+                    TweakPrefsViewController *strong = me;
+                    if (!strong) return;
+                    strong->_liveText[key] = codeStr;
+                    if (strong->_codeView) strong->_codeView.text = codeStr;
+                    prefs_set(tweak, key, codeStr);
+                    [strong refreshPreview];
+                }]];
+                [buttons addObject:btn];
+            }
+            UIStackView *rowStack = [[UIStackView alloc] initWithArrangedSubviews:buttons];
+            rowStack.axis = UILayoutConstraintAxisHorizontal;
+            rowStack.spacing = 6;
+            rowStack.distribution = UIStackViewDistributionFillProportionally;
+            [arranged addObject:rowStack];
+        }
+
+        UIStackView *all = [[UIStackView alloc] initWithArrangedSubviews:arranged];
+        all.axis = UILayoutConstraintAxisVertical;
+        all.spacing = 8;
+        all.translatesAutoresizingMaskIntoConstraints = NO;
+        [cell.contentView addSubview:all];
+        UILayoutGuide *g = cell.contentView.layoutMarginsGuide;
+        [NSLayoutConstraint activateConstraints:@[
+            [all.topAnchor constraintEqualToAnchor:g.topAnchor constant:2],
+            [all.bottomAnchor constraintEqualToAnchor:g.bottomAnchor constant:-2],
+            [all.leadingAnchor constraintEqualToAnchor:g.leadingAnchor],
+            [all.trailingAnchor constraintEqualToAnchor:g.trailingAnchor],
+        ]];
     }
     return cell;
 }
 - (BOOL)textFieldShouldReturn:(UITextField *)field { [field resignFirstResponder]; return YES; }
+- (void)textViewDidChange:(UITextView *)textView {
+    NSString *key = textView.accessibilityIdentifier;
+    if (!key.length) return;
+    _liveText[key] = textView.text ?: @"";
+    [self refreshPreview];
+}
+- (void)textViewDidEndEditing:(UITextView *)textView {
+    NSString *key = textView.accessibilityIdentifier;
+    if (!key.length) return;
+    [_liveText removeObjectForKey:key];
+    NSString *text = textView.text;
+    prefs_set(_tweak, key, text.length ? text : nil);
+    if (!text.length) textView.text = [prefs_get(_tweak, key) description];
+    [self refreshPreview];
+}
 @end
 
 // ---------------- the list of tweaks ----------------

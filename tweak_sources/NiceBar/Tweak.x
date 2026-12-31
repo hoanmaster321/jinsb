@@ -3,41 +3,31 @@
 
 #pragma mark - Configuration & State
 
-#define NICEBAR_MIN_FONT_SIZE      4.0
-#define NICEBAR_DEFAULT_LINE1_SIZE 14.5
-#define NICEBAR_DEFAULT_LINE2_SIZE 8.5
+#define NICEBAR_MIN_FONT_SIZE    4.0
+#define NICEBAR_DEFAULT_SIZE     13.0
 
-static NSString *const kDefaultLine1Format = @"HH:mm";
-static NSString *const kDefaultLine2Format = @"E dd/MM · {bat}{chg}";
+static NSString *const kDefaultFormatCode =
+    @"(text=HH:mm,size=15,bold=1)/n(text=E dd/MM,size=8.5)(text=\" · \",size=8.5)(text={bat}{chg},size=8.5,color=#34C759,bold=1)";
 
 typedef struct {
-    CGFloat line1Size;
-    CGFloat line2Size;
-    UIFontWeight line1Weight;
-    UIFontWeight line2Weight;
+    CGFloat defaultSize;
+    UIFontWeight defaultWeight;
     CGFloat lineSpacing;
     CGFloat offsetY;
     NSTextAlignment alignment;
-    BOOL showLine2;
-    BOOL hasColor1;
-    CGFloat r1, g1, b1, a1;
-    BOOL hasColor2;
-    CGFloat r2, g2, b2, a2;
+    BOOL hasDefaultColor;
+    CGFloat dr, dg, db, da;
 } NiceBarConfig;
 
-static NSString *sLine1Format = @"HH:mm";
-static NSString *sLine2Format = @"E dd/MM · {bat}{chg}";
+static NSString *sFormatCode =
+    @"(text=HH:mm,size=15,bold=1)/n(text=E dd/MM,size=8.5)(text=\" · \",size=8.5)(text={bat}{chg},size=8.5,color=#34C759,bold=1)";
 static NiceBarConfig sConfig = {
-    .line1Size   = NICEBAR_DEFAULT_LINE1_SIZE,
-    .line2Size   = NICEBAR_DEFAULT_LINE2_SIZE,
-    .line1Weight = 0.3, // UIFontWeightSemibold
-    .line2Weight = 0.23, // UIFontWeightMedium
-    .lineSpacing = 0.0,
-    .offsetY     = 0.0,
-    .alignment   = NSTextAlignmentCenter,
-    .showLine2   = YES,
-    .hasColor1   = NO,
-    .hasColor2   = NO,
+    .defaultSize     = NICEBAR_DEFAULT_SIZE,
+    .defaultWeight   = 0.3, // UIFontWeightSemibold
+    .lineSpacing     = 0.0,
+    .offsetY         = 0.0,
+    .alignment       = NSTextAlignmentCenter,
+    .hasDefaultColor = NO,
 };
 
 static NSHashTable<STUIStatusBarStringView *> *sTrackedTimeViews = nil;
@@ -49,6 +39,8 @@ static dispatch_source_t sRefreshTimer = nil;
 
 static UIFontWeight weightForChoice(int choice, UIFontWeight fallback) {
     switch (choice) {
+        case -2: return UIFontWeightUltraLight;
+        case -1: return UIFontWeightLight;
         case 0: return UIFontWeightRegular;
         case 1: return UIFontWeightMedium;
         case 2: return UIFontWeightSemibold;
@@ -60,20 +52,12 @@ static UIFontWeight weightForChoice(int choice, UIFontWeight fallback) {
 
 #ifdef RL_TWEAK_H
 static void loadSettings(void) {
-    NSString *fmt1 = rl_pref_string("NiceBar", "line1Format");
-    NSString *fmt2 = rl_pref_string("NiceBar", "line2Format");
-    sLine1Format = fmt1.length ? fmt1 : kDefaultLine1Format;
-    sLine2Format = fmt2 ?: @"";
-    sConfig.showLine2 = rl_pref_bool("NiceBar", "showLine2");
+    NSString *code = rl_pref_string("NiceBar", "code");
+    sFormatCode = code.length ? code : kDefaultFormatCode;
 
-    double sz1 = rl_pref_double("NiceBar", "line1Size");
-    double sz2 = rl_pref_double("NiceBar", "line2Size");
-    sConfig.line1Size = (sz1 >= NICEBAR_MIN_FONT_SIZE) ? (CGFloat)sz1 : NICEBAR_DEFAULT_LINE1_SIZE;
-    sConfig.line2Size = (sz2 >= NICEBAR_MIN_FONT_SIZE) ? (CGFloat)sz2 : NICEBAR_DEFAULT_LINE2_SIZE;
-
-    sConfig.line1Weight = weightForChoice(rl_pref_choice("NiceBar", "line1Weight"), UIFontWeightSemibold);
-    sConfig.line2Weight = weightForChoice(rl_pref_choice("NiceBar", "line2Weight"), UIFontWeightMedium);
-
+    double sz = rl_pref_double("NiceBar", "defaultSize");
+    sConfig.defaultSize = (sz >= NICEBAR_MIN_FONT_SIZE) ? (CGFloat)sz : NICEBAR_DEFAULT_SIZE;
+    sConfig.defaultWeight = weightForChoice(rl_pref_choice("NiceBar", "defaultWeight"), UIFontWeightSemibold);
     sConfig.lineSpacing = (CGFloat)rl_pref_double("NiceBar", "lineSpacing");
     sConfig.offsetY = (CGFloat)rl_pref_double("NiceBar", "offsetY");
 
@@ -83,94 +67,112 @@ static void loadSettings(void) {
         default: sConfig.alignment = NSTextAlignmentCenter; break;
     }
 
-    NSString *c1 = rl_pref_string("NiceBar", "line1Color");
-    NSString *c2 = rl_pref_string("NiceBar", "line2Color");
-    sConfig.hasColor1 = prefs_parse_color(c1, &sConfig.r1, &sConfig.g1, &sConfig.b1, &sConfig.a1);
-    sConfig.hasColor2 = prefs_parse_color(c2, &sConfig.r2, &sConfig.g2, &sConfig.b2, &sConfig.a2);
+    NSString *c = rl_pref_string("NiceBar", "defaultColor");
+    sConfig.hasDefaultColor = prefs_parse_color(c, &sConfig.dr, &sConfig.dg, &sConfig.db, &sConfig.da);
 }
 #else
 static void loadSettings(void) {}
 #endif
 
-#pragma mark - Formatting
+#pragma mark - Segment Rendering
 
-static void formatPlainLines(NSString *__autoreleasing *outLine1, NSString *__autoreleasing *outLine2) {
+static NSArray<NSDictionary<NSString *, id> *> *renderLocalSegments(void) {
     loadSettings();
     NSDate *now = [NSDate date];
 #ifdef RL_TWEAK_H
-    *outLine1 = prefs_nicebar_render_line(sLine1Format, now, YES) ?: @"";
-    *outLine2 = sConfig.showLine2 ? (prefs_nicebar_render_line(sLine2Format, now, YES) ?: @"") : @"";
+    return prefs_nicebar_render_segments(sFormatCode, now, YES) ?: @[];
 #else
     NSDateFormatter *f = [[NSDateFormatter alloc] init];
-    f.dateFormat = sLine1Format;
-    *outLine1 = [f stringFromDate:now] ?: @"";
-    *outLine2 = @"";
+    f.dateFormat = @"HH:mm";
+    return @[@{ @"text": [f stringFromDate:now] ?: @"" }];
 #endif
 }
 
-static UIColor *resolvedLineColor(BOOL hasCustom, CGFloat r, CGFloat g, CGFloat b, CGFloat a) {
-    if (hasCustom) {
-        return [UIColor colorWithRed:r green:g blue:b alpha:a];
+static NSString *cacheKeyForSegments(NSArray<NSDictionary<NSString *, id> *> *segments, NSInteger *outLines) {
+    NSMutableString *key = [NSMutableString string];
+    NSInteger breaks = 0;
+    for (NSDictionary<NSString *, id> *seg in segments) {
+        NSString *t = seg[@"text"];
+        if (!t.length) continue;
+        for (NSUInteger i = 0; i < t.length; i++) {
+            if ([t characterAtIndex:i] == '\n') breaks++;
+        }
+        [key appendString:t];
+        [key appendString:@"\x1f"];
+    }
+    if (outLines) *outLines = 1 + breaks;
+    return key;
+}
+
+static UIFont *segmentFont(CGFloat size, UIFontWeight weight, BOOL italic) {
+    UIFont *base = [UIFont systemFontOfSize:size weight:weight];
+    if (!italic) return base;
+    @try {
+        UIFontDescriptor *desc = [base.fontDescriptor fontDescriptorWithSymbolicTraits:UIFontDescriptorTraitItalic];
+        if (desc) return [UIFont fontWithDescriptor:desc size:size];
+    } @catch (__unused NSException *e) {}
+    return [UIFont italicSystemFontOfSize:size];
+}
+
+static UIColor *colorFromRGBA(NSArray<NSNumber *> *rgba) {
+    if (rgba.count < 4) return nil;
+    return [UIColor colorWithRed:rgba[0].doubleValue
+                           green:rgba[1].doubleValue
+                            blue:rgba[2].doubleValue
+                           alpha:rgba[3].doubleValue];
+}
+
+static UIColor *defaultForegroundColor(void) {
+    if (sConfig.hasDefaultColor) {
+        return [UIColor colorWithRed:sConfig.dr green:sConfig.dg blue:sConfig.db alpha:sConfig.da];
     }
     return sAdaptiveColor ?: [UIColor whiteColor];
 }
 
-static NSAttributedString *buildAttributedString(NSString *line1, NSString *line2) {
-    BOOL twoLines = sConfig.showLine2 && line2.length > 0;
+static NSAttributedString *buildAttributedString(NSArray<NSDictionary<NSString *, id> *> *segments) {
     NSMutableParagraphStyle *para = [[NSMutableParagraphStyle alloc] init];
     para.alignment = sConfig.alignment;
     para.lineSpacing = sConfig.lineSpacing;
 
-    UIFont *font1 = [UIFont systemFontOfSize:sConfig.line1Size weight:sConfig.line1Weight];
-    UIColor *color1 = resolvedLineColor(sConfig.hasColor1, sConfig.r1, sConfig.g1, sConfig.b1, sConfig.a1);
-
+    UIColor *defFg = defaultForegroundColor();
     NSMutableAttributedString *result = [[NSMutableAttributedString alloc] init];
-    [result appendAttributedString:[[NSAttributedString alloc] initWithString:line1 attributes:@{
-        NSFontAttributeName: font1,
-        NSForegroundColorAttributeName: color1,
-        NSParagraphStyleAttributeName: para,
-        NSBaselineOffsetAttributeName: @(sConfig.offsetY),
-    }]];
 
-    if (twoLines) {
-        UIFont *font2 = [UIFont systemFontOfSize:sConfig.line2Size weight:sConfig.line2Weight];
-        UIColor *color2 = resolvedLineColor(sConfig.hasColor2, sConfig.r2, sConfig.g2, sConfig.b2, sConfig.a2);
-        [result appendAttributedString:[[NSAttributedString alloc] initWithString:@"\n" attributes:@{
+    for (NSDictionary<NSString *, id> *seg in segments) {
+        NSString *text = seg[@"text"];
+        if (!text.length) continue;
+
+        CGFloat sz = seg[@"size"] ? MAX(NICEBAR_MIN_FONT_SIZE, [seg[@"size"] doubleValue]) : sConfig.defaultSize;
+        UIFontWeight w = seg[@"weight"] ? weightForChoice([seg[@"weight"] intValue], sConfig.defaultWeight) : sConfig.defaultWeight;
+        BOOL italic = [seg[@"italic"] boolValue];
+        UIFont *font = segmentFont(sz, w, italic);
+
+        UIColor *fg = colorFromRGBA(seg[@"color"]) ?: defFg;
+        if (seg[@"alpha"]) {
+            CGFloat alpha = MAX(0.0, MIN(1.0, [seg[@"alpha"] doubleValue]));
+            fg = [fg colorWithAlphaComponent:alpha];
+        }
+
+        CGFloat offY = seg[@"offsetY"] ? [seg[@"offsetY"] doubleValue] : sConfig.offsetY;
+        NSMutableDictionary *attrs = [@{
+            NSFontAttributeName: font,
+            NSForegroundColorAttributeName: fg,
             NSParagraphStyleAttributeName: para,
-        }]];
-        [result appendAttributedString:[[NSAttributedString alloc] initWithString:line2 attributes:@{
-            NSFontAttributeName: font2,
-            NSForegroundColorAttributeName: color2,
-            NSParagraphStyleAttributeName: para,
-            NSBaselineOffsetAttributeName: @(sConfig.offsetY),
-        }]];
+            NSBaselineOffsetAttributeName: @(offY),
+        } mutableCopy];
+
+        UIColor *bg = colorFromRGBA(seg[@"bgcolor"]);
+        if (bg) attrs[NSBackgroundColorAttributeName] = bg;
+        if (seg[@"kern"]) attrs[NSKernAttributeName] = seg[@"kern"];
+
+        [result appendAttributedString:[[NSAttributedString alloc] initWithString:text attributes:attrs]];
     }
     return result;
 }
 
-static NSInteger countLineBreaks(NSString *s) {
-    NSInteger count = 0;
-    NSUInteger len = s.length;
-    for (NSUInteger i = 0; i < len; i++) {
-        if ([s characterAtIndex:i] == '\n') count++;
-    }
-    return count;
-}
-
-static NSInteger totalLineCount(NSString *line1, NSString *line2) {
-    NSInteger total = 1 + countLineBreaks(line1);
-    if (sConfig.showLine2 && line2.length > 0) {
-        total += 1 + countLineBreaks(line2);
-    }
-    return total;
-}
-
 static NSAttributedString *buildTimeString(NSInteger *outLines) {
-    NSString *line1 = nil;
-    NSString *line2 = nil;
-    formatPlainLines(&line1, &line2);
-    if (outLines) *outLines = totalLineCount(line1, line2);
-    return buildAttributedString(line1, line2);
+    NSArray<NSDictionary<NSString *, id> *> *segments = renderLocalSegments();
+    (void)cacheKeyForSegments(segments, outLines);
+    return buildAttributedString(segments);
 }
 
 #pragma mark - View Refresh & Timer
@@ -191,20 +193,16 @@ static void applyToTrackedViews(NSAttributedString *attributed, NSInteger lines)
     }
 }
 
-// Evaluates plain lines locally (zero SpringBoard IPC when unchanged) and only pushes
-// updates to tracked SpringBoard status bar views when text, settings, or color change.
+// Evaluates segments 100% locally every second (zero SpringBoard IPC when unchanged)
+// and pushes updates to SpringBoard only when rendered text, settings, or color change.
 static void tickRefresh(void) {
-    NSString *line1 = nil;
-    NSString *line2 = nil;
-    formatPlainLines(&line1, &line2);
-
-    BOOL twoLines = sConfig.showLine2 && line2.length > 0;
-    NSInteger lines = totalLineCount(line1, line2);
-    NSString *key = [NSString stringWithFormat:@"%ld\n%d\n%@\n%@", (long)lines, twoLines ? 2 : 1, line1, line2];
+    NSArray<NSDictionary<NSString *, id> *> *segments = renderLocalSegments();
+    NSInteger lines = 1;
+    NSString *key = cacheKeyForSegments(segments, &lines);
     if (sLastRenderedKey && [key isEqualToString:sLastRenderedKey]) return;
 
     sLastRenderedKey = key;
-    applyToTrackedViews(buildAttributedString(line1, line2), lines);
+    applyToTrackedViews(buildAttributedString(segments), lines);
 }
 
 static void startRefreshTimer(void) {
@@ -228,7 +226,7 @@ static void captureAdaptiveColor(id attributes) {
         id candidate = [attributes valueForKey:@"textColor"];
         if ([candidate isKindOfClass:[UIColor class]] && !(sAdaptiveColor && [candidate isEqual:sAdaptiveColor])) {
             sAdaptiveColor = candidate;
-            if (!sConfig.hasColor1 || (sConfig.showLine2 && !sConfig.hasColor2)) {
+            if (!sConfig.hasDefaultColor) {
                 sLastRenderedKey = nil;
                 tickRefresh();
             }
@@ -240,7 +238,7 @@ static void captureAdaptiveColor(id attributes) {
 
 static void applyTimeString(STUIStatusBarStringView *view) {
     @autoreleasepool {
-        NSInteger lines = 2;
+        NSInteger lines = 1;
         NSAttributedString *attr = buildTimeString(&lines);
         configureAndApplyView(view, attr, lines);
 
@@ -293,7 +291,7 @@ static BOOL isClockString(NSString *text) {
 - (void)didMoveToWindow {
     %orig;
     if (self.window && [sTrackedTimeViews containsObject:self]) {
-        NSInteger lines = 2;
+        NSInteger lines = 1;
         NSAttributedString *attr = buildTimeString(&lines);
         configureAndApplyView(self, attr, lines);
     }

@@ -22,6 +22,7 @@ static NSDictionary *row(NSString *key, NSString *title, PrefKind kind, id def, 
 #define SW(k, t, d)                 row(k, t, PrefSwitch, @(d), nil)
 #define SL(k, t, d, lo, hi, st)     row(k, t, PrefSlider, @(d), @{ @"min": @(lo), @"max": @(hi), @"step": @(st) })
 #define TX(k, t, d)                 row(k, t, PrefText, d, nil)
+#define CD(k, t, d)                 row(k, t, PrefCode, d, nil)
 #define CH(k, t, d, ...)            row(k, t, PrefChoice, d, @{ @"options": @[__VA_ARGS__] })
 #define NOTE(t)                     row(@"", t, PrefNote, @"", nil)
 
@@ -37,19 +38,14 @@ static NSDictionary<NSString *, NSArray<NSDictionary *> *> *Schema(void) {
             NOTE(@"Formats use Unicode date patterns (HH:mm, h:mm a, E dd/MM/yyyy, EEEE d MMM). Wrap custom text in quotes, e.g. HH:mm \"VN\" or \"Hi\" E dd/MM."),
         ],
         @"NiceBar": @[
-            TX(@"line1Format", @"Line 1 format", @"HH:mm"),
-            SW(@"showLine2", @"Show second line", YES),
-            TX(@"line2Format", @"Line 2 format", @"E dd/MM · {bat}{chg}"),
-            SL(@"line1Size", @"Line 1 size", 14.5, 8, 24, 0.5),
-            SL(@"line2Size", @"Line 2 size", 8.5, 5, 16, 0.5),
-            CH(@"line1Weight", @"Line 1 weight", @"Semibold", @"Regular", @"Medium", @"Semibold", @"Bold", @"Heavy"),
-            CH(@"line2Weight", @"Line 2 weight", @"Medium", @"Regular", @"Medium", @"Semibold", @"Bold", @"Heavy"),
-            TX(@"line1Color", @"Line 1 color", @"auto"),
-            TX(@"line2Color", @"Line 2 color", @"auto"),
+            CD(@"code", @"Format code", @"(text=HH:mm,size=15,bold=1)/n(text=E dd/MM,size=8.5)(text=\" · \",size=8.5)(text={bat}{chg},size=8.5,color=#34C759,bold=1)"),
+            SL(@"defaultSize", @"Default size", 13, 6, 24, 0.5),
+            CH(@"defaultWeight", @"Default weight", @"Semibold", @"Regular", @"Medium", @"Semibold", @"Bold", @"Heavy"),
+            TX(@"defaultColor", @"Default color", @"auto"),
             SL(@"lineSpacing", @"Line spacing", 0, -3, 6, 0.5),
             SL(@"offsetY", @"Vertical offset", 0, -6, 6, 0.5),
             CH(@"align", @"Alignment", @"Center", @"Left", @"Center", @"Right"),
-            NOTE(@"Use \\n for manual line breaks. Tokens: {bat} {batnum} {chg} {ram} {net} {up} {down} {temp}. Wrap custom text in \"...\". Colors: auto, #RRGGBB, or white, black, red, orange, gold, yellow, green, mint, cyan, blue, indigo, purple, pink. Turn off 2nd when using NiceBar."),
+            NOTE(@"NiceBarX syntax: (text=HH:mm,size=15,color=#F6941D,bold=1)/n(text=E dd/MM,size=9,italic=1,bgcolor=#33000000,y=1). Params: text/raw, size, color, bgcolor/bg, bold, weight, italic, alpha, y/offset, kern. Line break: /n or \\n. Tokens: {bat} {batnum} {chg} {ram} {mem} {net} {up} {down} {temp}. Wrap literal text in \"...\". Turn off 2nd when using NiceBar."),
         ],
         @"NetHUD": @[
             CH(@"form", @"Layout", @"Automatic", @"Automatic", @"Beside the bell", @"One line at the top"),
@@ -348,7 +344,7 @@ static NSString *nb_resolve_token(NSString *name) {
         int pct = (level < 0.0f) ? 100 : (int)lroundf(level * 100.0f);
         return [k isEqualToString:@"bat"] ? [NSString stringWithFormat:@"%d%%", pct] : [NSString stringWithFormat:@"%d", pct];
     }
-    if ([k isEqualToString:@"ram"]) return nb_free_ram();
+    if ([k isEqualToString:@"ram"] || [k isEqualToString:@"mem"]) return nb_free_ram();
     if ([k isEqualToString:@"up"] || [k isEqualToString:@"down"] || [k isEqualToString:@"net"]) {
         NSString *up = nil, *down = nil;
         nb_sample_net(&up, &down);
@@ -410,11 +406,22 @@ static NSArray<NSString *> *nb_compile_lines(NSString *raw) {
             continue;
         }
 
+        if (c == '/' && i + 1 < len && [raw characterAtIndex:i + 1] == 'n') {
+            nb_flush_line(lines, out, &lastClosedLiteral);
+            i++;
+            continue;
+        }
+
         if (c == '\\' && i + 1 < len) {
             unichar next = [raw characterAtIndex:i + 1];
             if (next == 'n') {
                 nb_flush_line(lines, out, &lastClosedLiteral);
                 i++;
+                continue;
+            }
+            if (next == '/' && i + 2 < len && [raw characterAtIndex:i + 2] == 'n') {
+                append_quoted_literal(out, @"/n", &lastClosedLiteral);
+                i += 2;
                 continue;
             }
             if (next == '\\') {
@@ -470,6 +477,13 @@ static NSArray<NSString *> *nb_compile_lines(NSString *raw) {
                     i++;
                     continue;
                 }
+                if (ch == '/' && i + 1 < len && [raw characterAtIndex:i + 1] == 'n') {
+                    append_quoted_literal(out, literal, &lastClosedLiteral);
+                    nb_flush_line(lines, out, &lastClosedLiteral);
+                    [literal setString:@""];
+                    i += 2;
+                    continue;
+                }
                 if (ch == '\\' && i + 1 < len) {
                     unichar next = [raw characterAtIndex:i + 1];
                     if (next == 'n') {
@@ -477,6 +491,11 @@ static NSArray<NSString *> *nb_compile_lines(NSString *raw) {
                         nb_flush_line(lines, out, &lastClosedLiteral);
                         [literal setString:@""];
                         i += 2;
+                        continue;
+                    }
+                    if (next == '/' && i + 2 < len && [raw characterAtIndex:i + 2] == 'n') {
+                        [literal appendString:@"/n"];
+                        i += 3;
                         continue;
                     }
                     if (is_double_quote(next) || next == '\\') {
@@ -550,6 +569,254 @@ NSString *prefs_nicebar_render_line(NSString *pattern, NSDate *now, BOOL useAuto
     }
     [fmtLock unlock];
     return [rendered componentsJoinedByString:@"\n"];
+}
+
+// ---- NiceBarX-style segment code parser: (text=...,size=...,color=...,bgcolor=...,bold=1,italic=1,weight=...,y=...,alpha=...,kern=...) ----
+static NSString *nb_render_raw_literal(NSString *raw) {
+    if (!raw.length) return @"";
+    NSUInteger len = raw.length;
+    // Strip one balanced outer pair of double quotes if present.
+    if (len >= 2 && is_double_quote([raw characterAtIndex:0]) && is_double_quote([raw characterAtIndex:len - 1])) {
+        raw = [raw substringWithRange:NSMakeRange(1, len - 2)];
+        len = raw.length;
+    }
+    NSMutableString *out = [NSMutableString stringWithCapacity:len];
+    for (NSUInteger i = 0; i < len; i++) {
+        unichar c = [raw characterAtIndex:i];
+        if (c == '/' && i + 1 < len && [raw characterAtIndex:i + 1] == 'n') {
+            [out appendString:@"\n"];
+            i++;
+            continue;
+        }
+        if (c == '\\' && i + 1 < len) {
+            unichar next = [raw characterAtIndex:i + 1];
+            if (next == 'n') { [out appendString:@"\n"]; i++; continue; }
+            if (next == '/' && i + 2 < len && [raw characterAtIndex:i + 2] == 'n') { [out appendString:@"/n"]; i += 2; continue; }
+            if (is_double_quote(next) || next == '\\') { [out appendString:[raw substringWithRange:NSMakeRange(i + 1, 1)]]; i++; continue; }
+        }
+        if (c == '{') {
+            NSRange close = [raw rangeOfString:@"}" options:0 range:NSMakeRange(i + 1, len - (i + 1))];
+            if (close.location != NSNotFound && close.location - i <= 16) {
+                NSString *name = [raw substringWithRange:NSMakeRange(i + 1, close.location - (i + 1))];
+                NSString *val = nb_resolve_token(name);
+                if (val != nil) {
+                    [out appendString:val];
+                    i = close.location;
+                    continue;
+                }
+            }
+        }
+        [out appendString:[raw substringWithRange:NSMakeRange(i, 1)]];
+    }
+    return out;
+}
+
+static BOOL nb_is_known_param_key(NSString *key) {
+    static NSSet<NSString *> *keys;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        keys = [NSSet setWithArray:@[
+            @"text", @"t", @"raw", @"str",
+            @"size", @"s", @"color", @"c", @"bgcolor", @"bg",
+            @"bold", @"b", @"weight", @"w", @"italic", @"i",
+            @"alpha", @"a", @"y", @"offset", @"offsety", @"kern", @"space",
+        ]];
+    });
+    return [keys containsObject:key];
+}
+
+static BOOL nb_is_truthy(NSString *v) {
+    NSString *s = [[v stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] lowercaseString];
+    return [s isEqualToString:@"1"] || [s isEqualToString:@"true"] || [s isEqualToString:@"yes"] || [s isEqualToString:@"on"];
+}
+
+static BOOL nb_is_falsy(NSString *v) {
+    NSString *s = [[v stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] lowercaseString];
+    return [s isEqualToString:@"0"] || [s isEqualToString:@"false"] || [s isEqualToString:@"no"] || [s isEqualToString:@"off"];
+}
+
+static BOOL nb_parse_weight(NSString *raw, int *outWeight) {
+    NSString *s = [[raw stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] lowercaseString];
+    if (!s.length) return NO;
+    if ([s isEqualToString:@"ultralight"]) { *outWeight = -2; return YES; }
+    if ([s isEqualToString:@"thin"] || [s isEqualToString:@"light"]) { *outWeight = -1; return YES; }
+    if ([s isEqualToString:@"regular"] || [s isEqualToString:@"normal"]) { *outWeight = 0; return YES; }
+    if ([s isEqualToString:@"medium"]) { *outWeight = 1; return YES; }
+    if ([s isEqualToString:@"semibold"]) { *outWeight = 2; return YES; }
+    if ([s isEqualToString:@"bold"]) { *outWeight = 3; return YES; }
+    if ([s isEqualToString:@"heavy"] || [s isEqualToString:@"black"]) { *outWeight = 4; return YES; }
+
+    char *end = NULL;
+    long n = strtol(s.UTF8String, &end, 10);
+    if (!end || *end != '\0') return NO;
+    if (n >= -2 && n <= 4) { *outWeight = (int)n; return YES; }
+    if (n >= 100 && n <= 900) {
+        if (n <= 150) *outWeight = -2;
+        else if (n <= 350) *outWeight = -1;
+        else if (n <= 450) *outWeight = 0;
+        else if (n <= 550) *outWeight = 1;
+        else if (n <= 650) *outWeight = 2;
+        else if (n <= 750) *outWeight = 3;
+        else *outWeight = 4;
+        return YES;
+    }
+    return NO;
+}
+
+static NSInteger nb_find_matching_paren(NSString *s, NSUInteger openIdx) {
+    NSUInteger len = s.length;
+    BOOL inDouble = NO;
+    BOOL inSingle = NO;
+    for (NSUInteger i = openIdx + 1; i < len; i++) {
+        unichar c = [s characterAtIndex:i];
+        if (inDouble) {
+            if (c == '\\' && i + 1 < len) { i++; continue; }
+            if (is_double_quote(c)) inDouble = NO;
+            continue;
+        }
+        if (inSingle) {
+            if (c == '\'') {
+                if (i + 1 < len && [s characterAtIndex:i + 1] == '\'') i++;
+                else inSingle = NO;
+            }
+            continue;
+        }
+        if (is_double_quote(c)) { inDouble = YES; continue; }
+        if (c == '\'') { inSingle = YES; continue; }
+        if (c == ')') return (NSInteger)i;
+    }
+    return -1;
+}
+
+static NSArray<NSString *> *nb_split_params(NSString *inside) {
+    NSMutableArray<NSString *> *parts = [NSMutableArray array];
+    NSUInteger len = inside.length;
+    NSUInteger start = 0;
+    BOOL inDouble = NO;
+    BOOL inSingle = NO;
+    for (NSUInteger i = 0; i < len; i++) {
+        unichar c = [inside characterAtIndex:i];
+        if (inDouble) {
+            if (c == '\\' && i + 1 < len) { i++; continue; }
+            if (is_double_quote(c)) inDouble = NO;
+            continue;
+        }
+        if (inSingle) {
+            if (c == '\'') {
+                if (i + 1 < len && [inside characterAtIndex:i + 1] == '\'') i++;
+                else inSingle = NO;
+            }
+            continue;
+        }
+        if (is_double_quote(c)) { inDouble = YES; continue; }
+        if (c == '\'') { inSingle = YES; continue; }
+        if (c == ',') {
+            [parts addObject:[inside substringWithRange:NSMakeRange(start, i - start)]];
+            start = i + 1;
+        }
+    }
+    [parts addObject:[inside substringWithRange:NSMakeRange(start, len - start)]];
+    return parts;
+}
+
+static NSDictionary<NSString *, id> *nb_parse_tag_block(NSString *inside, NSDate *ts, BOOL useAutoupdatingLocale) {
+    NSArray<NSString *> *parts = nb_split_params(inside);
+    BOOL hasRecognizedKey = NO;
+    NSMutableDictionary<NSString *, id> *seg = [NSMutableDictionary dictionary];
+    NSString *renderedText = @"";
+
+    for (NSString *part in parts) {
+        NSRange eq = [part rangeOfString:@"="];
+        if (eq.location == NSNotFound) continue;
+        NSString *key = [[[part substringToIndex:eq.location]
+            stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] lowercaseString];
+        if (!nb_is_known_param_key(key)) continue;
+        hasRecognizedKey = YES;
+
+        NSString *rawVal = [part substringFromIndex:eq.location + 1];
+        if ([key isEqualToString:@"text"] || [key isEqualToString:@"t"]) {
+            // Preserve intentional leading/trailing spaces inside text=...
+            renderedText = prefs_nicebar_render_line(rawVal, ts, useAutoupdatingLocale) ?: @"";
+        } else if ([key isEqualToString:@"raw"] || [key isEqualToString:@"str"]) {
+            renderedText = nb_render_raw_literal(rawVal) ?: @"";
+        } else {
+            NSString *val = [rawVal stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+            if ([key isEqualToString:@"size"] || [key isEqualToString:@"s"]) {
+                double v = val.doubleValue;
+                if (v >= 4.0) seg[@"size"] = @(v);
+            } else if ([key isEqualToString:@"color"] || [key isEqualToString:@"c"]) {
+                CGFloat r = 0, g = 0, b = 0, a = 1;
+                if (prefs_parse_color(val, &r, &g, &b, &a)) {
+                    seg[@"color"] = @[@(r), @(g), @(b), @(a)];
+                }
+            } else if ([key isEqualToString:@"bgcolor"] || [key isEqualToString:@"bg"]) {
+                CGFloat r = 0, g = 0, b = 0, a = 1;
+                if (prefs_parse_color(val, &r, &g, &b, &a)) {
+                    seg[@"bgcolor"] = @[@(r), @(g), @(b), @(a)];
+                }
+            } else if ([key isEqualToString:@"bold"] || [key isEqualToString:@"b"]) {
+                if (nb_is_truthy(val)) seg[@"weight"] = @(3);
+                else if (nb_is_falsy(val)) seg[@"weight"] = @(0);
+            } else if ([key isEqualToString:@"weight"] || [key isEqualToString:@"w"]) {
+                int w = 0;
+                if (nb_parse_weight(val, &w)) seg[@"weight"] = @(w);
+            } else if ([key isEqualToString:@"italic"] || [key isEqualToString:@"i"]) {
+                if (nb_is_truthy(val)) seg[@"italic"] = @YES;
+            } else if ([key isEqualToString:@"alpha"] || [key isEqualToString:@"a"]) {
+                double v = val.doubleValue;
+                if (v < 0.0) v = 0.0;
+                if (v > 1.0) v = 1.0;
+                seg[@"alpha"] = @(v);
+            } else if ([key isEqualToString:@"y"] || [key isEqualToString:@"offset"] || [key isEqualToString:@"offsety"]) {
+                seg[@"offsetY"] = @(val.doubleValue);
+            } else if ([key isEqualToString:@"kern"] || [key isEqualToString:@"space"]) {
+                seg[@"kern"] = @(val.doubleValue);
+            }
+        }
+    }
+
+    if (!hasRecognizedKey) return nil;
+    seg[@"text"] = renderedText;
+    return seg;
+}
+
+static void nb_flush_plain(NSMutableArray<NSDictionary<NSString *, id> *> *segments, NSMutableString *plain, NSDate *ts, BOOL useAutoupdatingLocale) {
+    if (!plain.length) return;
+    NSString *rendered = prefs_nicebar_render_line(plain, ts, useAutoupdatingLocale);
+    [plain setString:@""];
+    if (rendered.length) {
+        [segments addObject:@{ @"text": rendered }];
+    }
+}
+
+NSArray<NSDictionary<NSString *, id> *> *prefs_nicebar_render_segments(NSString *code, NSDate *now, BOOL useAutoupdatingLocale) {
+    if (!code.length) return @[];
+    NSDate *ts = now ?: [NSDate date];
+    NSUInteger len = code.length;
+    NSMutableArray<NSDictionary<NSString *, id> *> *segments = [NSMutableArray array];
+    NSMutableString *plain = [NSMutableString string];
+
+    for (NSUInteger i = 0; i < len; i++) {
+        unichar c = [code characterAtIndex:i];
+        if (c == '(') {
+            NSInteger closeIdx = nb_find_matching_paren(code, i);
+            if (closeIdx > (NSInteger)i) {
+                NSString *inside = [code substringWithRange:NSMakeRange(i + 1, (NSUInteger)closeIdx - i - 1)];
+                NSDictionary<NSString *, id> *seg = nb_parse_tag_block(inside, ts, useAutoupdatingLocale);
+                if (seg != nil) {
+                    nb_flush_plain(segments, plain, ts, useAutoupdatingLocale);
+                    if ([seg[@"text"] length] > 0) {
+                        [segments addObject:seg];
+                    }
+                    i = (NSUInteger)closeIdx;
+                    continue;
+                }
+            }
+        }
+        [plain appendString:[code substringWithRange:NSMakeRange(i, 1)]];
+    }
+    nb_flush_plain(segments, plain, ts, useAutoupdatingLocale);
+    return segments;
 }
 
 // ---- what a tweak asks (RLTweak.h) ----

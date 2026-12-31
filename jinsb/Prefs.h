@@ -3,7 +3,7 @@
 
 #define T(s) NSLocalizedString(s, nil)        // <language>.lproj/Localizable.strings; the English text is the key
 
-typedef NS_ENUM(NSInteger, PrefKind) { PrefSwitch, PrefSlider, PrefText, PrefChoice, PrefNote };
+typedef NS_ENUM(NSInteger, PrefKind) { PrefSwitch, PrefSlider, PrefText, PrefChoice, PrefNote, PrefCode };
 
 // rows of a tweak: @{ key, title, kind, default, min, max, step, options }; nil = the tweak has no settings
 NSArray<NSDictionary *> *prefs_schema(NSString *tweak);
@@ -19,6 +19,11 @@ NSString *prefs_normalize_date_format(NSString *format);
 // NiceBar formatting & color helpers (run locally inside jinsb; shared by NiceBar tweak and Settings preview).
 NSString *prefs_nicebar_render_line(NSString *pattern, NSDate *now, BOOL useAutoupdatingLocale);
 BOOL prefs_parse_color(NSString *spec, CGFloat *r, CGFloat *g, CGFloat *b, CGFloat *a);
+// Parses a NiceBarX-style format code string into local Foundation segment dictionaries:
+// keys: @"text" (NSString), optional @"size" (NSNumber CGFloat), @"weight" (NSNumber int -2..4),
+// @"italic" (NSNumber BOOL), @"color" (@[r,g,b,a]), @"bgcolor" (@[r,g,b,a]),
+// @"alpha" (NSNumber CGFloat), @"offsetY" (NSNumber CGFloat), @"kern" (NSNumber CGFloat).
+NSArray<NSDictionary<NSString *, id> *> *prefs_nicebar_render_segments(NSString *code, NSDate *now, BOOL useAutoupdatingLocale);
 
 // for the tweaks (declared again in RLTweak.h)
 id   rl_pref(const char *tweak, const char *key);
