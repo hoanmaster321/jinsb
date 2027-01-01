@@ -1,5 +1,5 @@
-// NiceAperture 1.2.1 - Dynamic Island Banner-to-Island notifications with live hardware alignment
-// (SBSystemApertureContainerView + safeAreaInsets for iPhone 14–17 Pro Max), optional idle frame,
+// NiceAperture 1.2.2 - Dynamic Island Banner-to-Island notifications with live hardware alignment,
+// cutout-safe banner layout, flicker-free single-layer collapse, optional idle frame,
 // 3D shadow & rim glow, tunable CoreAnimation spring physics, countdown bar, and Vietnamese + Lunar info pill.
 // Compatible with both Script.m (in-app JS) and resident.js (Stay without jinsb).
 
@@ -150,6 +150,9 @@ let bannerActive = false;
 let bannerCollapsing = false;
 let bannerToken = 0;
 let lastNotifPostedAt = 0;
+let lastNotifSig = '';
+let lastNotifShownAt = 0;
+let lastBannerFrame = null;
 let nativeBannerShowing = false;
 let lastTestBanner = false;
 
@@ -450,7 +453,7 @@ function readConfig() {
     springDamping: numPref('springDamping', 17, 8, 40),
     elevationScale: numPref('elevationScale', 1.0, 0.95, 1.1),
     bannerWidth: numPref('bannerWidth', 340, 220, 390),
-    bannerHeight: numPref('bannerHeight', 74, 54, 120),
+    bannerHeight: numPref('bannerHeight', 108, 64, 160),
     bannerRadius: numPref('bannerRadius', 32, 12, 48),
     bannerTopOffset: numPref('bannerTopOffset', 10, 0, 60),
     bannerIconSize: numPref('bannerIconSize', 38, 24, 52),
@@ -1042,7 +1045,7 @@ function applyTwoLayerStyle(outerLayer, innerLayer, cfg, nowMs, radius, isBanner
 
 // -------------------- CoreAnimation Spring Engine (120Hz, block-free) --------------------
 
-function makeAnim(keyPath, fromVal, toVal, cfg) {
+function makeAnim(keyPath, fromVal, toVal, cfg, keepFinal) {
   if (cfg.bannerAnim === 'Off') return null;
   const speed = cfg.animSpeed;
   const stiff = cfg.springStiffness || 260;
@@ -1098,14 +1101,33 @@ function makeAnim(keyPath, fromVal, toVal, cfg) {
   anim.setFromValue_(fromVal);
   anim.setToValue_(toVal);
   anim.setFillMode_('both');
-  anim.setRemovedOnCompletion_(true);
+  anim.setRemovedOnCompletion_(!keepFinal);
   return anim;
 }
 
-function animateExpandFromIsland(layer, pillW, pillH, pillCenterY, targetW, targetH, targetCenterY, targetRadius, cfg) {
-  if (!layer || cfg.bannerAnim === 'Off') return;
+const BANNER_ANIM_KEYS = [
+  'na_exp_transform.scale.x', 'na_exp_transform.scale.y', 'na_exp_transform.translation.y',
+  'na_exp_opacity', 'na_exp_cornerRadius',
+  'na_col_transform.scale.x', 'na_col_transform.scale.y', 'na_col_transform.translation.y',
+  'na_col_opacity', 'na_col_cornerRadius',
+];
+
+function clearBannerAnimations() {
+  const outer = bannerShadowView ? bannerShadowView.layer() : null;
+  const inner = bannerCard ? bannerCard.layer() : null;
+  for (let i = 0; i < BANNER_ANIM_KEYS.length; i++) {
+    const k = BANNER_ANIM_KEYS[i];
+    if (outer) try { outer.removeAnimationForKey_(k); } catch (e) {}
+    if (inner) try { inner.removeAnimationForKey_(k); } catch (e) {}
+  }
+  if (bannerProgressView) {
+    try { bannerProgressView.layer().removeAnimationForKey_('na_prog'); } catch (e) {}
+  }
+}
+
+function animateExpandFromIsland(outerLayer, innerLayer, pillW, pillH, pillCenterY, targetW, targetH, targetCenterY, targetRadius, cfg) {
+  if (!outerLayer || cfg.bannerAnim === 'Off') return;
   try {
-    const endScale = cfg.elevationScale || 1.0;
     let sx = Math.max(0.2, pillW / Math.max(1, targetW));
     let sy = Math.max(0.2, pillH / Math.max(1, targetH));
     let dy = pillCenterY - targetCenterY;
@@ -1114,30 +1136,32 @@ function animateExpandFromIsland(layer, pillW, pillH, pillCenterY, targetW, targ
       sx = 0.25;
       sy = 0.25;
     } else if (cfg.bannerAnim === 'Slide Drop') {
-      sx = endScale;
-      sy = endScale;
+      sx = 1.0;
+      sy = 1.0;
       dy = -targetH;
       startOpacity = 0.0;
     }
 
-    const specs = [
-      ['transform.scale.x', sx, endScale],
-      ['transform.scale.y', sy, endScale],
+    const outerSpecs = [
+      ['transform.scale.x', sx, 1.0],
+      ['transform.scale.y', sy, 1.0],
       ['transform.translation.y', dy, 0.0],
-      ['cornerRadius', pillH / 2, targetRadius],
       ['opacity', startOpacity, 1.0],
     ];
-    for (let i = 0; i < specs.length; i++) {
-      const a = makeAnim(specs[i][0], specs[i][1], specs[i][2], cfg);
-      if (a) layer.addAnimation_forKey_(a, 'na_exp_' + specs[i][0]);
+    for (let i = 0; i < outerSpecs.length; i++) {
+      const a = makeAnim(outerSpecs[i][0], outerSpecs[i][1], outerSpecs[i][2], cfg, false);
+      if (a) outerLayer.addAnimation_forKey_(a, 'na_exp_' + outerSpecs[i][0]);
+    }
+    if (innerLayer) {
+      const cr = makeAnim('cornerRadius', pillH / 2, targetRadius, cfg, false);
+      if (cr) innerLayer.addAnimation_forKey_(cr, 'na_exp_cornerRadius');
     }
   } catch (e) {}
 }
 
-function animateCollapseToIsland(layer, pillW, pillH, pillCenterY, targetW, targetH, targetCenterY, targetRadius, cfg) {
-  if (!layer || cfg.bannerAnim === 'Off') return;
+function animateCollapseToIsland(outerLayer, innerLayer, pillW, pillH, pillCenterY, targetW, targetH, targetCenterY, targetRadius, cfg) {
+  if (!outerLayer || cfg.bannerAnim === 'Off') return;
   try {
-    const startScale = cfg.elevationScale || 1.0;
     const sx = Math.max(0.2, pillW / Math.max(1, targetW));
     const sy = Math.max(0.2, pillH / Math.max(1, targetH));
     const dy = pillCenterY - targetCenterY;
@@ -1147,16 +1171,19 @@ function animateCollapseToIsland(layer, pillW, pillH, pillCenterY, targetW, targ
       springStiffness: cfg.springStiffness,
       springDamping: cfg.springDamping,
     };
-    const specs = [
-      ['transform.scale.x', startScale, sx],
-      ['transform.scale.y', startScale, sy],
+    const outerSpecs = [
+      ['transform.scale.x', 1.0, sx],
+      ['transform.scale.y', 1.0, sy],
       ['transform.translation.y', 0.0, dy],
-      ['cornerRadius', targetRadius, pillH / 2],
       ['opacity', 1.0, 0.0],
     ];
-    for (let i = 0; i < specs.length; i++) {
-      const a = makeAnim(specs[i][0], specs[i][1], specs[i][2], collapseCfg);
-      if (a) layer.addAnimation_forKey_(a, 'na_col_' + specs[i][0]);
+    for (let i = 0; i < outerSpecs.length; i++) {
+      const a = makeAnim(outerSpecs[i][0], outerSpecs[i][1], outerSpecs[i][2], collapseCfg, true);
+      if (a) outerLayer.addAnimation_forKey_(a, 'na_col_' + outerSpecs[i][0]);
+    }
+    if (innerLayer) {
+      const cr = makeAnim('cornerRadius', targetRadius, pillH / 2, collapseCfg, true);
+      if (cr) innerLayer.addAnimation_forKey_(cr, 'na_col_cornerRadius');
     }
   } catch (e) {}
 }
@@ -1421,21 +1448,30 @@ function resolveIslandRect(cfg, hostW, forceProbe) {
 }
 
 function layoutBannerCard(cfg, hostW) {
-  if (!bannerShadowView || !bannerCard) return;
+  if (!bannerShadowView || !bannerCard) return null;
   const island = resolveIslandRect(cfg, hostW, false);
-  const bw = Math.min(cfg.bannerWidth, hostW - 16);
-  const bh = cfg.bannerHeight;
+  const sc = cfg.elevationScale || 1.0;
+  const bw = Math.min(cfg.bannerWidth * sc, hostW - 16);
   const bx = (hostW - bw) / 2 + cfg.offsetX;
   const by = cfg.autoAlign
     ? Math.max(cfg.bannerTopOffset + cfg.offsetY, island[1] - 2.0)
     : cfg.bannerTopOffset + cfg.offsetY;
 
+  const cutoutClearance = Math.max(0, (island[1] + island[3] + 5.0) - by);
+  const contentTop = cutoutClearance > 0 ? cutoutClearance : 10.0;
+  const titleH = Math.ceil(cfg.bannerTitleSize * 1.35);
+  const bodyEstH = Math.ceil(cfg.bannerBodySize * 1.3 * Math.min(cfg.bannerMaxLines, 2));
+  const iconSize = cfg.bannerIconSize;
+  const contentH = Math.max(iconSize, titleH + bodyEstH + 3);
+  const bottomPad = cfg.bannerShowProgress ? 16 : 12;
+  const bh = Math.max(Math.round(cfg.bannerHeight * sc), Math.ceil(contentTop + contentH + bottomPad));
+
   bannerShadowView.setFrame_([bx, by, bw, bh]);
   bannerCard.setFrame_([0, 0, bw, bh]);
 
-  const iconSize = Math.min(cfg.bannerIconSize, Math.max(20, bh - 16));
+  const availH = bh - contentTop - bottomPad;
   const iconX = 14;
-  const iconY = (bh - iconSize) / 2;
+  const iconY = contentTop + Math.max(0, (availH - iconSize) / 2);
   if (bannerIconView) {
     bannerIconView.setFrame_([iconX, iconY, iconSize, iconSize]);
     bannerIconView.layer().setCornerRadius_(Math.min(cfg.bannerIconRadius, iconSize / 2));
@@ -1455,19 +1491,19 @@ function layoutBannerCard(cfg, hostW) {
   const textX = iconX + iconSize + 12;
   const timeW = 42;
   const titleW = Math.max(60, bw - textX - timeW - 18);
-  const titleH = Math.ceil(cfg.bannerTitleSize * 1.35);
-  const bodyEstH = Math.ceil(cfg.bannerBodySize * 1.25 * Math.min(cfg.bannerMaxLines, 2));
-  const topY = Math.max(8, (bh - (titleH + bodyEstH + 2)) / 2 - (cfg.bannerShowProgress ? 2 : 0));
+  const textBlockH = titleH + 2 + bodyEstH;
+  const textTopY = contentTop + Math.max(0, (availH - textBlockH) / 2);
 
-  bannerTitleLabel.setFrame_([textX, topY, titleW, titleH]);
-  bannerTimeLabel.setFrame_([bw - timeW - 16, topY + 2, timeW, 14]);
-  bannerBodyLabel.setFrame_([textX, topY + titleH + 1, Math.max(60, bw - textX - 18), Math.max(18, bh - (topY + titleH + 7))]);
+  bannerTitleLabel.setFrame_([textX, textTopY, titleW, titleH]);
+  bannerTimeLabel.setFrame_([bw - timeW - 16, textTopY + 2, timeW, 14]);
+  bannerBodyLabel.setFrame_([textX, textTopY + titleH + 2, Math.max(60, bw - textX - 18), Math.max(18, bh - bottomPad - (textTopY + titleH + 2))]);
 
   if (bannerProgressView) {
     const px = Math.min(cfg.bannerRadius * 0.6, 22);
     const pw = Math.max(20, bw - px * 2);
-    bannerProgressView.setFrame_([px, bh - 5.5, pw, 2.5]);
+    bannerProgressView.setFrame_([px, bh - 7.5, pw, 2.5]);
   }
+  return [bx, by, bw, bh];
 }
 
 function applyBannerPalette(cfg, nowMs) {
@@ -1533,11 +1569,13 @@ function hideIslandBanner(immediate) {
   const myToken = ++bannerToken;
   const cfg = readConfig();
   const [hostW] = hostBounds();
+  clearBannerAnimations();
 
   if (immediate || cfg.bannerAnim === 'Off' || !bannerActive) {
     bannerActive = false;
     bannerCollapsing = false;
     bannerShadowView.setHidden_(true);
+    bannerShadowView.setAlpha_(1.0);
     setIdlePillVisible(isActive && !nativeBannerShowing, cfg);
     return;
   }
@@ -1545,19 +1583,22 @@ function hideIslandBanner(immediate) {
   bannerCollapsing = true;
   const island = resolveIslandRect(cfg, hostW, false);
   const pillCenterY = island[1] + island[3] / 2;
-  const bw = Math.min(cfg.bannerWidth, hostW - 16);
-  const bh = cfg.bannerHeight;
-  const targetTopY = cfg.autoAlign ? Math.max(cfg.bannerTopOffset + cfg.offsetY, island[1] - 2.0) : cfg.bannerTopOffset + cfg.offsetY;
-  const targetCenterY = targetTopY + bh / 2;
-  animateCollapseToIsland(bannerShadowView.layer(), island[2], island[3], pillCenterY, bw, bh, targetCenterY, cfg.bannerRadius, cfg);
-  animateCollapseToIsland(bannerCard.layer(), island[2], island[3], pillCenterY, bw, bh, targetCenterY, cfg.bannerRadius, cfg);
+  const frame = lastBannerFrame || [0, cfg.bannerTopOffset + cfg.offsetY, Math.min(cfg.bannerWidth, hostW - 16), cfg.bannerHeight];
+  const bw = frame[2];
+  const bh = frame[3];
+  const targetCenterY = frame[1] + bh / 2;
 
-  const delay = Math.max(0.18, cfg.animSpeed * 0.7);
+  bannerShadowView.setAlpha_(0.0);
+  animateCollapseToIsland(bannerShadowView.layer(), bannerCard.layer(), island[2], island[3], pillCenterY, bw, bh, targetCenterY, cfg.bannerRadius, cfg);
+
+  const delay = Math.max(0.18, cfg.animSpeed * 0.7) + 0.04;
   after(delay, () => {
     if (myToken !== bannerToken) return;
     bannerActive = false;
     bannerCollapsing = false;
     bannerShadowView.setHidden_(true);
+    clearBannerAnimations();
+    bannerShadowView.setAlpha_(1.0);
     setIdlePillVisible(isActive && !nativeBannerShowing, readConfig());
     lastTextKey = '';
     if (isActive) tick(true);
@@ -1577,10 +1618,13 @@ function showIslandBanner(info) {
   bannerActive = true;
   bannerCollapsing = false;
   lastBannerAppearanceKey = '';
+  lastNotifSig = String(info.title || info.appName || '') + '\x1f' + String(info.body || '');
+  lastNotifShownAt = Date.now();
 
+  clearBannerAnimations();
   const nowMs = Date.now();
   setIdlePillVisible(false, cfg);
-  layoutBannerCard(cfg, hostW);
+  lastBannerFrame = layoutBannerCard(cfg, hostW);
   applyBannerPalette(cfg, nowMs);
   applyTwoLayerStyle(bannerShadowView.layer(), bannerCard.layer(), cfg, nowMs, cfg.bannerRadius, true);
   startProgressBarAnimation(cfg);
@@ -1611,16 +1655,14 @@ function showIslandBanner(info) {
   }
 
   overlayWindow.setHidden_(false);
+  bannerShadowView.setAlpha_(1.0);
   bannerShadowView.setHidden_(false);
 
   const island = resolveIslandRect(cfg, hostW, false);
   const pillCenterY = island[1] + island[3] / 2;
-  const bw = Math.min(cfg.bannerWidth, hostW - 16);
-  const bh = cfg.bannerHeight;
-  const targetTopY = cfg.autoAlign ? Math.max(cfg.bannerTopOffset + cfg.offsetY, island[1] - 2.0) : cfg.bannerTopOffset + cfg.offsetY;
-  const targetCenterY = targetTopY + bh / 2;
-  animateExpandFromIsland(bannerShadowView.layer(), island[2], island[3], pillCenterY, bw, bh, targetCenterY, cfg.bannerRadius, cfg);
-  animateExpandFromIsland(bannerCard.layer(), island[2], island[3], pillCenterY, bw, bh, targetCenterY, cfg.bannerRadius, cfg);
+  const frame = lastBannerFrame || [0, cfg.bannerTopOffset + cfg.offsetY, Math.min(cfg.bannerWidth, hostW - 16), cfg.bannerHeight];
+  const targetCenterY = frame[1] + frame[3] / 2;
+  animateExpandFromIsland(bannerShadowView.layer(), bannerCard.layer(), island[2], island[3], pillCenterY, frame[2], frame[3], targetCenterY, cfg.bannerRadius, cfg);
 
   after(cfg.bannerDuration, () => {
     if (myToken !== bannerToken) return;
@@ -1657,7 +1699,7 @@ function morphNativeBannerView(vc, expanding) {
       const nowMs = Date.now();
       lastBannerAppearanceKey = '';
       applyTwoLayerStyle(layer, layer, cfg, nowMs, cfg.bannerRadius, true);
-      animateExpandFromIsland(layer, island[2], island[3], island[1] + island[3] / 2, targetW, targetH, targetTopY + targetH / 2, cfg.bannerRadius, cfg);
+      animateExpandFromIsland(layer, layer, island[2], island[3], island[1] + island[3] / 2, targetW, targetH, targetTopY + targetH / 2, cfg.bannerRadius, cfg);
     } else {
       nativeBannerShowing = false;
       if (!bannerActive) setIdlePillVisible(isActive, cfg);
@@ -1862,11 +1904,15 @@ if (cls('NCNotificationShortLookViewController')) {
         const v = self.view();
         if (v) { v.setAlpha_(0); v.setHidden_(true); }
       } catch (e) {}
-      if (Date.now() - lastNotifPostedAt > 900) {
+      if (Date.now() - lastNotifPostedAt > 1500) {
         let req = null;
         try { req = self.notificationRequest(); } catch (e) {}
         const info = extractNotification(req);
-        if (info) showIslandBanner(info);
+        if (info) {
+          const sig = String(info.title || info.appName || '') + '\x1f' + String(info.body || '');
+          const isDup = sig === lastNotifSig && (Date.now() - lastNotifShownAt < cfg.bannerDuration * 1000 + 2500);
+          if (!isDup) showIslandBanner(info);
+        }
       }
     } else if (cfg.bannerMode === 'Morph Native') {
       morphNativeBannerView(self, true);

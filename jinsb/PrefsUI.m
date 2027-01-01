@@ -110,6 +110,7 @@
     UIView *_naBannerGroup;
     UIView *_naBannerShadow;
     UIView *_naBannerCard;
+    UIView *_naBannerCutout;
     UILabel *_naBannerIcon;
     UILabel *_naBannerTitle;
     UILabel *_naBannerTime;
@@ -377,6 +378,11 @@ static NSDictionary<NSString *, NSDictionary *> *na_preset_values(void) {
     _naBannerCard.backgroundColor = [UIColor colorWithRed:0.03 green:0.03 blue:0.045 alpha:0.95];
     [_naBannerShadow addSubview:_naBannerCard];
 
+    _naBannerCutout = [UIView new];
+    _naBannerCutout.backgroundColor = UIColor.blackColor;
+    _naBannerCutout.userInteractionEnabled = NO;
+    [_naBannerCard addSubview:_naBannerCutout];
+
     _naBannerIcon = [UILabel new];
     _naBannerIcon.text = @"N";
     _naBannerIcon.textAlignment = NSTextAlignmentCenter;
@@ -581,9 +587,24 @@ static NSDictionary<NSString *, NSDictionary *> *na_preset_values(void) {
         } else _naBottomLabel.hidden = YES;
     } else {
         CGFloat rawW = MAX(220, [self naNum:@"bannerWidth" fallback:340]);
-        CGFloat rawH = MAX(54, [self naNum:@"bannerHeight" fallback:74]);
-        CGFloat sc = MIN(1.0, MIN((stageB.size.width - 30.0) / rawW, (stageB.size.height - 28.0) / rawH));
-        CGFloat bw = rawW * sc, bh = rawH * sc;
+        CGFloat rawH = MAX(64, [self naNum:@"bannerHeight" fallback:108]);
+        BOOL autoAlign = [self naVal:@"autoAlign"] ? [[self naVal:@"autoAlign"] boolValue] : YES;
+        CGFloat topOff = [self naNum:@"bannerTopOffset" fallback:10];
+        BOOL hasCutout = autoAlign || topOff < 48.0;
+        CGFloat contentTop = hasCutout ? 43.0 : 10.0;
+        CGFloat titleRaw = MAX(10.0, [self naNum:@"bannerTitleSize" fallback:13]);
+        CGFloat bodyRaw = MAX(9.0, [self naNum:@"bannerBodySize" fallback:11.5]);
+        NSInteger maxLines = MAX(1, MIN(4, (NSInteger)llround([self naNum:@"bannerMaxLines" fallback:2])));
+        CGFloat iconRaw = [self naNum:@"bannerIconSize" fallback:38];
+        BOOL showProg = [[self naVal:@"bannerShowProgress"] boolValue];
+        CGFloat bottomPadRaw = showProg ? 16.0 : 12.0;
+        CGFloat titleHRaw = ceil(titleRaw * 1.35);
+        CGFloat bodyEstRaw = ceil(bodyRaw * 1.3 * MIN(maxLines, 2));
+        CGFloat contentHRaw = MAX(iconRaw, titleHRaw + bodyEstRaw + 3.0);
+        CGFloat effRawH = MAX(rawH, ceil(contentTop + contentHRaw + bottomPadRaw));
+
+        CGFloat sc = MIN(1.0, MIN((stageB.size.width - 30.0) / rawW, (stageB.size.height - 20.0) / effRawH));
+        CGFloat bw = rawW * sc, bh = effRawH * sc;
         CGFloat bx = (stageB.size.width - bw) / 2.0;
         CGFloat by = (stageB.size.height - bh) / 2.0;
         CGFloat bRadius = [self naNum:@"bannerRadius" fallback:32] * sc;
@@ -591,6 +612,13 @@ static NSDictionary<NSString *, NSDictionary *> *na_preset_values(void) {
         _naBannerShadow.frame = CGRectMake(bx, by, bw, bh);
         _naBannerCard.frame = CGRectMake(0, 0, bw, bh);
         [self naApplyTwoLayerStyleToOuter:_naBannerShadow.layer inner:_naBannerCard.layer radius:bRadius scale:sc nowMs:nowMs];
+
+        _naBannerCutout.hidden = !hasCutout;
+        if (hasCutout) {
+            CGFloat cw = 126.0 * sc, ch = 36.67 * sc;
+            _naBannerCutout.frame = CGRectMake((bw - cw) / 2.0, 2.0 * sc, cw, ch);
+            _naBannerCutout.layer.cornerRadius = ch / 2.0;
+        }
 
         NSString *bgStyle = [self naStr:@"bannerBgStyle" fallback:@"OLED Black"];
         CGFloat bgAlpha = MAX(0.3, MIN(1.0, [self naNum:@"bannerBgAlpha" fallback:0.95]));
@@ -623,20 +651,22 @@ static NSDictionary<NSString *, NSDictionary *> *na_preset_values(void) {
             _naBannerBody.textColor = [UIColor colorWithWhite:1.0 alpha:0.85];
         }
 
-        CGFloat iconSz = MIN([self naNum:@"bannerIconSize" fallback:38] * sc, MAX(16.0, bh - 12.0));
+        CGFloat cTop = contentTop * sc;
+        CGFloat bPad = bottomPadRaw * sc;
+        CGFloat availH = MAX(12.0, bh - cTop - bPad);
+        CGFloat iconSz = iconRaw * sc;
         CGFloat iconX = 14.0 * sc;
-        CGFloat iconY = (bh - iconSz) / 2.0;
+        CGFloat iconY = cTop + MAX(0.0, (availH - iconSz) / 2.0);
         _naBannerIcon.frame = CGRectMake(iconX, iconY, iconSz, iconSz);
         _naBannerIcon.layer.cornerRadius = MIN([self naNum:@"bannerIconRadius" fallback:11] * sc, iconSz / 2.0);
         _naBannerIcon.font = [UIFont systemFontOfSize:MAX(10, iconSz * 0.45) weight:UIFontWeightBold];
 
-        CGFloat titleSz = MAX(8.5, [self naNum:@"bannerTitleSize" fallback:13] * sc);
-        CGFloat bodySz = MAX(7.5, [self naNum:@"bannerBodySize" fallback:11.5] * sc);
-        NSInteger maxLines = (NSInteger)llround([self naNum:@"bannerMaxLines" fallback:2]);
+        CGFloat titleSz = MAX(8.5, titleRaw * sc);
+        CGFloat bodySz = MAX(7.5, bodyRaw * sc);
         _naBannerTitle.font = [UIFont systemFontOfSize:titleSz weight:UIFontWeightSemibold];
         _naBannerTime.font = [UIFont systemFontOfSize:MAX(7.5, 10 * sc) weight:UIFontWeightMedium];
         _naBannerBody.font = [UIFont systemFontOfSize:bodySz weight:UIFontWeightRegular];
-        _naBannerBody.numberOfLines = MAX(1, MIN(4, maxLines));
+        _naBannerBody.numberOfLines = maxLines;
 
         NSDateFormatter *tf = [NSDateFormatter new];
         tf.dateFormat = @"HH:mm";
@@ -645,17 +675,17 @@ static NSDictionary<NSString *, NSDictionary *> *na_preset_values(void) {
         CGFloat textX = iconX + iconSz + 10.0 * sc;
         CGFloat timeW = 38.0 * sc;
         CGFloat titleH = ceil(titleSz * 1.35);
-        CGFloat bodyEstH = ceil(bodySz * 1.25 * MIN(maxLines, 2));
-        BOOL showProg = [[self naVal:@"bannerShowProgress"] boolValue];
-        CGFloat topY = MAX(6.0, (bh - (titleH + bodyEstH + 2.0)) / 2.0 - (showProg ? 2.0 : 0.0));
+        CGFloat bodyEstH = ceil(bodySz * 1.3 * MIN(maxLines, 2));
+        CGFloat textBlockH = titleH + 2.0 * sc + bodyEstH;
+        CGFloat topY = cTop + MAX(0.0, (availH - textBlockH) / 2.0);
         _naBannerTitle.frame = CGRectMake(textX, topY, MAX(40, bw - textX - timeW - 14 * sc), titleH);
         _naBannerTime.frame = CGRectMake(bw - timeW - 12 * sc, topY + 1, timeW, 14 * sc);
-        _naBannerBody.frame = CGRectMake(textX, topY + titleH + 1, MAX(40, bw - textX - 14 * sc), MAX(14, bh - (topY + titleH + 6)));
+        _naBannerBody.frame = CGRectMake(textX, topY + titleH + 2.0 * sc, MAX(40, bw - textX - 14 * sc), MAX(14, bh - bPad - (topY + titleH + 2.0 * sc)));
 
         _naBannerProgress.hidden = !showProg;
         _naBannerProgress.backgroundColor = _naLastBorderColor ? [_naLastBorderColor colorWithAlphaComponent:0.92] : [UIColor colorWithRed:0 green:0.898 blue:1 alpha:0.92];
         CGFloat px = MIN(bRadius * 0.6, 20.0 * sc);
-        _naBannerProgress.frame = CGRectMake(px, bh - MAX(4.0, 5.0 * sc), MAX(16, bw - px * 2), 2.5);
+        _naBannerProgress.frame = CGRectMake(px, bh - MAX(5.0, 7.0 * sc), MAX(16, bw - px * 2), 2.5);
     }
 }
 - (void)refreshNiceAperturePreview {
@@ -682,41 +712,40 @@ static NSDictionary<NSString *, NSDictionary *> *na_preset_values(void) {
     else if ([animKind isEqualToString:@"Slide Drop"]) { sx = endScale; sy = endScale; dy = -targetH; op = 0.0; }
 
     NSArray<NSArray *> *specs = @[
-        @[@"transform.scale.x", @(sx), @(endScale)],
-        @[@"transform.scale.y", @(sy), @(endScale)],
+        @[@"transform.scale.x", @(sx), @(1.0)],
+        @[@"transform.scale.y", @(sy), @(1.0)],
         @[@"transform.translation.y", @(dy), @(0.0)],
         @[@"opacity", @(op), @(1.0)],
     ];
-    for (CALayer *layer in @[_naBannerShadow.layer, _naBannerCard.layer]) {
-        for (NSArray *sp in specs) {
-            CABasicAnimation *anim = nil;
-            if ([animKind isEqualToString:@"Smooth Ease"]) {
-                CABasicAnimation *b = [CABasicAnimation animationWithKeyPath:sp[0]];
-                b.duration = speed;
-                b.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
-                anim = b;
+    CALayer *layer = _naBannerShadow.layer;
+    for (NSArray *sp in specs) {
+        CABasicAnimation *anim = nil;
+        if ([animKind isEqualToString:@"Smooth Ease"]) {
+            CABasicAnimation *b = [CABasicAnimation animationWithKeyPath:sp[0]];
+            b.duration = speed;
+            b.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+            anim = b;
+        } else {
+            CASpringAnimation *s = [CASpringAnimation animationWithKeyPath:sp[0]];
+            s.mass = 1.0;
+            if ([animKind isEqualToString:@"Snappy Pop"]) {
+                s.mass = 0.85; s.stiffness = stiff * 1.45; s.damping = damp * 1.25; s.duration = speed;
+            } else if ([animKind isEqualToString:@"Elastic Jelly"]) {
+                s.stiffness = stiff * 0.95; s.damping = MAX(6.0, damp * 0.55); s.duration = speed * 1.6;
+            } else if ([animKind isEqualToString:@"Slide Drop"]) {
+                s.stiffness = stiff * 1.1; s.damping = MAX(10.0, damp * 1.05); s.duration = speed * 1.2;
+            } else if ([animKind isEqualToString:@"Zoom Expand"]) {
+                s.stiffness = stiff * 1.15; s.damping = damp * 1.1; s.duration = speed * 1.15;
             } else {
-                CASpringAnimation *s = [CASpringAnimation animationWithKeyPath:sp[0]];
-                s.mass = 1.0;
-                if ([animKind isEqualToString:@"Snappy Pop"]) {
-                    s.mass = 0.85; s.stiffness = stiff * 1.45; s.damping = damp * 1.25; s.duration = speed;
-                } else if ([animKind isEqualToString:@"Elastic Jelly"]) {
-                    s.stiffness = stiff * 0.95; s.damping = MAX(6.0, damp * 0.55); s.duration = speed * 1.6;
-                } else if ([animKind isEqualToString:@"Slide Drop"]) {
-                    s.stiffness = stiff * 1.1; s.damping = MAX(10.0, damp * 1.05); s.duration = speed * 1.2;
-                } else if ([animKind isEqualToString:@"Zoom Expand"]) {
-                    s.stiffness = stiff * 1.15; s.damping = damp * 1.1; s.duration = speed * 1.15;
-                } else {
-                    s.stiffness = stiff; s.damping = damp; s.duration = speed * 1.35;
-                }
-                anim = s;
+                s.stiffness = stiff; s.damping = damp; s.duration = speed * 1.35;
             }
-            anim.fromValue = sp[1];
-            anim.toValue = sp[2];
-            anim.fillMode = kCAFillModeBoth;
-            anim.removedOnCompletion = YES;
-            [layer addAnimation:anim forKey:[@"nap_" stringByAppendingString:sp[0]]];
+            anim = s;
         }
+        anim.fromValue = sp[1];
+        anim.toValue = sp[2];
+        anim.fillMode = kCAFillModeBoth;
+        anim.removedOnCompletion = YES;
+        [layer addAnimation:anim forKey:[@"nap_" stringByAppendingString:sp[0]]];
     }
     if (_naBannerProgress && !_naBannerProgress.hidden) {
         [_naBannerProgress.layer removeAnimationForKey:@"nap_prog"];

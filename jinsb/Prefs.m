@@ -70,7 +70,7 @@ static NSDictionary<NSString *, NSArray<NSDictionary *> *> *Schema(void) {
             TX(@"bannerBgColor", @"Banner Background", @"#0D0D12"),
             SL(@"bannerBgAlpha", @"Banner Opacity", 0.95, 0.3, 1.0, 0.05),
             SL(@"bannerWidth", @"Banner Width", 340, 220, 390, 2),
-            SL(@"bannerHeight", @"Banner Height", 74, 54, 120, 2),
+            SL(@"bannerHeight", @"Banner Height", 108, 64, 160, 2),
             SL(@"bannerRadius", @"Banner Corner Radius", 32, 12, 48, 1),
             SL(@"bannerTopOffset", @"Banner Top Offset", 10, 0, 60, 1),
             SL(@"bannerIconSize", @"Icon Size", 38, 24, 52, 1),

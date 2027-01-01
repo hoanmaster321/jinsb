@@ -1,7 +1,7 @@
 {
   "id": "com.hoanmaster321.niceaperture",
   "name": "NiceAperture",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "author": "hoanmaster321",
   "section": "Dynamic Island",
   "description": "Dynamic Island Banner-to-Island notifications with deep customization, 3D shadow & rim glow, tunable spring physics, countdown bar, and Vietnamese + Lunar info pill.",
@@ -76,9 +76,9 @@
       "key": "bannerHeight",
       "title": "Banner Height",
       "kind": "slider",
-      "default": 74,
-      "min": 54,
-      "max": 120,
+      "default": 108,
+      "min": 64,
+      "max": 160,
       "step": 2
     },
     {

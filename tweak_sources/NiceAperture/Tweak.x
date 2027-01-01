@@ -142,6 +142,10 @@ static BOOL sBannerActive = NO;
 static BOOL sNativeBannerShowing = NO;
 static NSUInteger sBannerToken = 0;
 static CFAbsoluteTime sLastNotifPostedAt = 0;
+static NSString *sLastNotifSig = @"";
+static CFAbsoluteTime sLastNotifShownAt = 0;
+static CGRect sLastBannerFrame;
+static BOOL sHasLastBannerFrame = NO;
 static CFAbsoluteTime sLastAdaptiveCheck = 0;
 static CFAbsoluteTime sLastSceneCheck = 0;
 static BOOL sHasLiveIslandRect = NO;
@@ -247,7 +251,7 @@ static void loadConfig(void) {
     sCfg.hasBgColor = prefs_parse_color(bgHex, &sCfg.bgR, &sCfg.bgG, &sCfg.bgB, &dummyA);
     sCfg.bannerBgAlpha = naPrefDouble("bannerBgAlpha", 0.95, 0.3, 1.0);
     sCfg.bannerWidth = naPrefDouble("bannerWidth", 340, 220, 390);
-    sCfg.bannerHeight = naPrefDouble("bannerHeight", 74, 54, 120);
+    sCfg.bannerHeight = naPrefDouble("bannerHeight", 108, 64, 160);
     sCfg.bannerRadius = naPrefDouble("bannerRadius", 32, 12, 48);
     sCfg.bannerTopOffset = naPrefDouble("bannerTopOffset", 10, 0, 60);
     sCfg.bannerIconSize = naPrefDouble("bannerIconSize", 38, 24, 52);
@@ -561,7 +565,7 @@ static void applyBannerPalette(double nowMs) {
 
 #pragma mark - CoreAnimation Spring Engine
 
-static CAAnimation *naMakeAnim(NSString *keyPath, double fromVal, double toVal, int animKind, CGFloat speed) {
+static CAAnimation *naMakeAnim(NSString *keyPath, double fromVal, double toVal, int animKind, CGFloat speed, BOOL keepFinal) {
     if (animKind == NAAnimOff) return nil;
     CGFloat stiff = sCfg.springStiffness > 10 ? sCfg.springStiffness : 260;
     CGFloat damp = sCfg.springDamping > 2 ? sCfg.springDamping : 17;
@@ -602,14 +606,27 @@ static CAAnimation *naMakeAnim(NSString *keyPath, double fromVal, double toVal, 
     anim.fromValue = @(fromVal);
     anim.toValue = @(toVal);
     anim.fillMode = @"both";
-    anim.removedOnCompletion = YES;
+    anim.removedOnCompletion = !keepFinal;
     return anim;
 }
 
-static void naAnimateExpand(CALayer *layer, CGFloat pillW, CGFloat pillH, CGFloat pillCY,
+static void naClearBannerAnimations(void) {
+    NSArray<NSString *> *keys = @[
+        @"na_exp_transform.scale.x", @"na_exp_transform.scale.y", @"na_exp_transform.translation.y",
+        @"na_exp_opacity", @"na_exp_cornerRadius",
+        @"na_col_transform.scale.x", @"na_col_transform.scale.y", @"na_col_transform.translation.y",
+        @"na_col_opacity", @"na_col_cornerRadius",
+    ];
+    for (NSString *k in keys) {
+        if (sBannerShadow) @try { [sBannerShadow.layer removeAnimationForKey:k]; } @catch (__unused NSException *e) {}
+        if (sBannerCard) @try { [sBannerCard.layer removeAnimationForKey:k]; } @catch (__unused NSException *e) {}
+    }
+    if (sBannerProgress) @try { [sBannerProgress.layer removeAnimationForKey:@"na_prog"]; } @catch (__unused NSException *e) {}
+}
+
+static void naAnimateExpand(CALayer *outerLayer, CALayer *innerLayer, CGFloat pillW, CGFloat pillH, CGFloat pillCY,
                             CGFloat targetW, CGFloat targetH, CGFloat targetCY, CGFloat targetRadius) {
-    if (!layer || sCfg.bannerAnim == NAAnimOff) return;
-    double endScale = sCfg.elevationScale > 0.5 ? sCfg.elevationScale : 1.0;
+    if (!outerLayer || sCfg.bannerAnim == NAAnimOff) return;
     double sx = MAX(0.2, pillW / MAX(1.0, targetW));
     double sy = MAX(0.2, pillH / MAX(1.0, targetH));
     double dy = pillCY - targetCY;
@@ -617,40 +634,45 @@ static void naAnimateExpand(CALayer *layer, CGFloat pillW, CGFloat pillH, CGFloa
     if (sCfg.bannerAnim == NAAnimZoomExpand) {
         sx = 0.25; sy = 0.25;
     } else if (sCfg.bannerAnim == NAAnimSlideDrop) {
-        sx = endScale; sy = endScale; dy = -targetH; op = 0.0;
+        sx = 1.0; sy = 1.0; dy = -targetH; op = 0.0;
     }
-    NSArray<NSArray *> *specs = @[
-        @[@"transform.scale.x", @(sx), @(endScale)],
-        @[@"transform.scale.y", @(sy), @(endScale)],
+    NSArray<NSArray *> *outerSpecs = @[
+        @[@"transform.scale.x", @(sx), @(1.0)],
+        @[@"transform.scale.y", @(sy), @(1.0)],
         @[@"transform.translation.y", @(dy), @(0.0)],
-        @[@"cornerRadius", @(pillH / 2.0), @(targetRadius)],
         @[@"opacity", @(op), @(1.0)],
     ];
-    for (NSArray *sp in specs) {
-        CAAnimation *a = naMakeAnim(sp[0], [sp[1] doubleValue], [sp[2] doubleValue], sCfg.bannerAnim, sCfg.animSpeed);
-        if (a) [layer addAnimation:a forKey:[@"na_exp_" stringByAppendingString:sp[0]]];
+    for (NSArray *sp in outerSpecs) {
+        CAAnimation *a = naMakeAnim(sp[0], [sp[1] doubleValue], [sp[2] doubleValue], sCfg.bannerAnim, sCfg.animSpeed, NO);
+        if (a) [outerLayer addAnimation:a forKey:[@"na_exp_" stringByAppendingString:sp[0]]];
+    }
+    if (innerLayer) {
+        CAAnimation *cr = naMakeAnim(@"cornerRadius", pillH / 2.0, targetRadius, sCfg.bannerAnim, sCfg.animSpeed, NO);
+        if (cr) [innerLayer addAnimation:cr forKey:@"na_exp_cornerRadius"];
     }
 }
 
-static void naAnimateCollapse(CALayer *layer, CGFloat pillW, CGFloat pillH, CGFloat pillCY,
+static void naAnimateCollapse(CALayer *outerLayer, CALayer *innerLayer, CGFloat pillW, CGFloat pillH, CGFloat pillCY,
                               CGFloat targetW, CGFloat targetH, CGFloat targetCY, CGFloat targetRadius) {
-    if (!layer || sCfg.bannerAnim == NAAnimOff) return;
-    double startScale = sCfg.elevationScale > 0.5 ? sCfg.elevationScale : 1.0;
+    if (!outerLayer || sCfg.bannerAnim == NAAnimOff) return;
     double sx = MAX(0.2, pillW / MAX(1.0, targetW));
     double sy = MAX(0.2, pillH / MAX(1.0, targetH));
     double dy = pillCY - targetCY;
     int colKind = (sCfg.bannerAnim == NAAnimZoomExpand) ? NAAnimZoomExpand : NAAnimSmoothEase;
     CGFloat colSpeed = MAX(0.18, sCfg.animSpeed * 0.7);
-    NSArray<NSArray *> *specs = @[
-        @[@"transform.scale.x", @(startScale), @(sx)],
-        @[@"transform.scale.y", @(startScale), @(sy)],
+    NSArray<NSArray *> *outerSpecs = @[
+        @[@"transform.scale.x", @(1.0), @(sx)],
+        @[@"transform.scale.y", @(1.0), @(sy)],
         @[@"transform.translation.y", @(0.0), @(dy)],
-        @[@"cornerRadius", @(targetRadius), @(pillH / 2.0)],
         @[@"opacity", @(1.0), @(0.0)],
     ];
-    for (NSArray *sp in specs) {
-        CAAnimation *a = naMakeAnim(sp[0], [sp[1] doubleValue], [sp[2] doubleValue], colKind, colSpeed);
-        if (a) [layer addAnimation:a forKey:[@"na_col_" stringByAppendingString:sp[0]]];
+    for (NSArray *sp in outerSpecs) {
+        CAAnimation *a = naMakeAnim(sp[0], [sp[1] doubleValue], [sp[2] doubleValue], colKind, colSpeed, YES);
+        if (a) [outerLayer addAnimation:a forKey:[@"na_col_" stringByAppendingString:sp[0]]];
+    }
+    if (innerLayer) {
+        CAAnimation *cr = naMakeAnim(@"cornerRadius", targetRadius, pillH / 2.0, colKind, colSpeed, YES);
+        if (cr) [innerLayer addAnimation:cr forKey:@"na_col_cornerRadius"];
     }
 }
 
@@ -876,21 +898,31 @@ static void setIdlePillVisible(BOOL visible) {
     }
 }
 
-static void layoutBannerCard(CGFloat hostW) {
-    if (!sBannerShadow || !sBannerCard) return;
+static CGRect layoutBannerCard(CGFloat hostW) {
+    if (!sBannerShadow || !sBannerCard) return CGRectZero;
     CGRect island = naResolveIslandRect(hostW, NO);
-    CGFloat bw = MIN(sCfg.bannerWidth, hostW - 16.0);
-    CGFloat bh = sCfg.bannerHeight;
+    CGFloat sc = sCfg.elevationScale > 0.5 ? sCfg.elevationScale : 1.0;
+    CGFloat bw = MIN(sCfg.bannerWidth * sc, hostW - 16.0);
     CGFloat bx = (hostW - bw) / 2.0 + sCfg.offsetX;
     CGFloat by = sCfg.autoAlign
         ? MAX(sCfg.bannerTopOffset + sCfg.offsetY, island.origin.y - 2.0)
         : sCfg.bannerTopOffset + sCfg.offsetY;
+
+    CGFloat cutoutClearance = MAX(0.0, (island.origin.y + island.size.height + 5.0) - by);
+    CGFloat contentTop = cutoutClearance > 0.0 ? cutoutClearance : 10.0;
+    CGFloat titleH = ceil(sCfg.bannerTitleSize * 1.35);
+    CGFloat bodyEstH = ceil(sCfg.bannerBodySize * 1.3 * MIN(sCfg.bannerMaxLines, 2));
+    CGFloat iconSize = sCfg.bannerIconSize;
+    CGFloat contentH = MAX(iconSize, titleH + bodyEstH + 3.0);
+    CGFloat bottomPad = sCfg.bannerShowProgress ? 16.0 : 12.0;
+    CGFloat bh = MAX(round(sCfg.bannerHeight * sc), ceil(contentTop + contentH + bottomPad));
+
     sBannerShadow.frame = CGRectMake(bx, by, bw, bh);
     sBannerCard.frame = CGRectMake(0, 0, bw, bh);
 
-    CGFloat iconSize = MIN(sCfg.bannerIconSize, MAX(20.0, bh - 16.0));
+    CGFloat availH = bh - contentTop - bottomPad;
     CGFloat iconX = 14.0;
-    CGFloat iconY = (bh - iconSize) / 2.0;
+    CGFloat iconY = contentTop + MAX(0.0, (availH - iconSize) / 2.0);
     CGFloat iconR = MIN(sCfg.bannerIconRadius, iconSize / 2.0);
     sBannerIconView.frame = CGRectMake(iconX, iconY, iconSize, iconSize);
     sBannerIconView.layer.cornerRadius = iconR;
@@ -904,17 +936,17 @@ static void layoutBannerCard(CGFloat hostW) {
     CGFloat textX = iconX + iconSize + 12.0;
     CGFloat timeW = 42.0;
     CGFloat titleW = MAX(60.0, bw - textX - timeW - 18.0);
-    CGFloat titleH = ceil(sCfg.bannerTitleSize * 1.35);
-    CGFloat bodyEstH = ceil(sCfg.bannerBodySize * 1.25 * MIN(sCfg.bannerMaxLines, 2));
-    CGFloat topY = MAX(8.0, (bh - (titleH + bodyEstH + 2.0)) / 2.0 - (sCfg.bannerShowProgress ? 2.0 : 0.0));
+    CGFloat textBlockH = titleH + 2.0 + bodyEstH;
+    CGFloat textTopY = contentTop + MAX(0.0, (availH - textBlockH) / 2.0);
 
-    sBannerTitle.frame = CGRectMake(textX, topY, titleW, titleH);
-    sBannerTime.frame = CGRectMake(bw - timeW - 16.0, topY + 2.0, timeW, 14.0);
-    sBannerBody.frame = CGRectMake(textX, topY + titleH + 1.0, MAX(60.0, bw - textX - 18.0), MAX(18.0, bh - (topY + titleH + 7.0)));
+    sBannerTitle.frame = CGRectMake(textX, textTopY, titleW, titleH);
+    sBannerTime.frame = CGRectMake(bw - timeW - 16.0, textTopY + 2.0, timeW, 14.0);
+    sBannerBody.frame = CGRectMake(textX, textTopY + titleH + 2.0, MAX(60.0, bw - textX - 18.0), MAX(18.0, bh - bottomPad - (textTopY + titleH + 2.0)));
 
     CGFloat px = MIN(sCfg.bannerRadius * 0.6, 22.0);
     CGFloat pw = MAX(20.0, bw - px * 2.0);
-    sBannerProgress.frame = CGRectMake(px, bh - 5.5, pw, 2.5);
+    sBannerProgress.frame = CGRectMake(px, bh - 7.5, pw, 2.5);
+    return CGRectMake(bx, by, bw, bh);
 }
 
 #pragma mark - Banner Notifications
@@ -923,28 +955,27 @@ static void hideIslandBanner(BOOL immediate) {
     if (!sBannerShadow || !sBannerCard) return;
     NSUInteger myToken = ++sBannerToken;
     CGFloat hostW = naHostSize().width;
+    naClearBannerAnimations();
     if (immediate || sCfg.bannerAnim == NAAnimOff || !sBannerActive) {
         sBannerActive = NO;
         sBannerShadow.hidden = YES;
+        sBannerShadow.alpha = 1.0;
         setIdlePillVisible(!sNativeBannerShowing);
         return;
     }
     CGRect island = naResolveIslandRect(hostW, NO);
     CGFloat pillCY = CGRectGetMidY(island);
-    CGFloat bw = MIN(sCfg.bannerWidth, hostW - 16.0);
-    CGFloat bh = sCfg.bannerHeight;
-    CGFloat targetTopY = sCfg.autoAlign
-        ? MAX(sCfg.bannerTopOffset + sCfg.offsetY, island.origin.y - 2.0)
-        : sCfg.bannerTopOffset + sCfg.offsetY;
-    CGFloat targetCY = targetTopY + bh / 2.0;
-    naAnimateCollapse(sBannerShadow.layer, island.size.width, island.size.height, pillCY, bw, bh, targetCY, sCfg.bannerRadius);
-    naAnimateCollapse(sBannerCard.layer, island.size.width, island.size.height, pillCY, bw, bh, targetCY, sCfg.bannerRadius);
+    CGRect frame = sHasLastBannerFrame ? sLastBannerFrame : CGRectMake(0, sCfg.bannerTopOffset + sCfg.offsetY, MIN(sCfg.bannerWidth, hostW - 16.0), sCfg.bannerHeight);
+    sBannerShadow.alpha = 0.0;
+    naAnimateCollapse(sBannerShadow.layer, sBannerCard.layer, island.size.width, island.size.height, pillCY, frame.size.width, frame.size.height, CGRectGetMidY(frame), sCfg.bannerRadius);
 
-    CGFloat delay = MAX(0.18, sCfg.animSpeed * 0.7);
+    CGFloat delay = MAX(0.18, sCfg.animSpeed * 0.7) + 0.04;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if (myToken != sBannerToken) return;
         sBannerActive = NO;
         sBannerShadow.hidden = YES;
+        naClearBannerAnimations();
+        sBannerShadow.alpha = 1.0;
         setIdlePillVisible(!sNativeBannerShowing);
         sLastTextKey = nil;
     });
@@ -960,10 +991,14 @@ static void showIslandBanner(NSString *appName, NSString *title, NSString *body,
     NSUInteger myToken = ++sBannerToken;
     sBannerActive = YES;
     sLastBannerKey = nil;
+    sLastNotifSig = [NSString stringWithFormat:@"%@\x1f%@", title.length ? title : (appName ?: @""), body ?: @""];
+    sLastNotifShownAt = CFAbsoluteTimeGetCurrent();
     double nowMs = [[NSDate date] timeIntervalSince1970] * 1000.0;
 
+    naClearBannerAnimations();
     setIdlePillVisible(NO);
-    layoutBannerCard(host.width);
+    sLastBannerFrame = layoutBannerCard(host.width);
+    sHasLastBannerFrame = YES;
     applyBannerPalette(nowMs);
     applyTwoLayerStyle(sBannerShadow.layer, sBannerCard.layer, nowMs, sCfg.bannerRadius, YES);
     naStartProgressBar();
@@ -986,18 +1021,12 @@ static void showIslandBanner(NSString *appName, NSString *title, NSString *body,
     }
 
     sOverlayWindow.hidden = NO;
+    sBannerShadow.alpha = 1.0;
     sBannerShadow.hidden = NO;
 
     CGRect island = naResolveIslandRect(host.width, NO);
-    CGFloat pillCY = CGRectGetMidY(island);
-    CGFloat bw = MIN(sCfg.bannerWidth, host.width - 16.0);
-    CGFloat bh = sCfg.bannerHeight;
-    CGFloat targetTopY = sCfg.autoAlign
-        ? MAX(sCfg.bannerTopOffset + sCfg.offsetY, island.origin.y - 2.0)
-        : sCfg.bannerTopOffset + sCfg.offsetY;
-    CGFloat targetCY = targetTopY + bh / 2.0;
-    naAnimateExpand(sBannerShadow.layer, island.size.width, island.size.height, pillCY, bw, bh, targetCY, sCfg.bannerRadius);
-    naAnimateExpand(sBannerCard.layer, island.size.width, island.size.height, pillCY, bw, bh, targetCY, sCfg.bannerRadius);
+    naAnimateExpand(sBannerShadow.layer, sBannerCard.layer, island.size.width, island.size.height, CGRectGetMidY(island),
+                    sLastBannerFrame.size.width, sLastBannerFrame.size.height, CGRectGetMidY(sLastBannerFrame), sCfg.bannerRadius);
 
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(sCfg.bannerDuration * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if (myToken != sBannerToken) return;
@@ -1241,10 +1270,26 @@ static void tick(BOOL force) {
             UIView *v = self.view;
             if (v) { v.alpha = 0.0; v.hidden = YES; }
         } @catch (__unused NSException *e) {}
-        if (CFAbsoluteTimeGetCurrent() - sLastNotifPostedAt > 0.9) {
+        if (CFAbsoluteTimeGetCurrent() - sLastNotifPostedAt > 1.5) {
             NCNotificationRequest *req = nil;
             @try { req = self.notificationRequest; } @catch (__unused NSException *e) {}
-            showNotificationRequest(req);
+            if (req) {
+                @try {
+                    NCNotificationContent *c = req.content;
+                    NSString *header = c.header ?: @"";
+                    NSString *title = c.title ?: @"";
+                    NSString *subtitle = c.subtitle ?: @"";
+                    NSString *message = c.message ?: @"";
+                    NSString *displayTitle = title.length ? title : (header.length ? header : @"Thông báo");
+                    NSString *displayBody = subtitle.length && message.length
+                        ? [NSString stringWithFormat:@"%@ · %@", subtitle, message]
+                        : (message.length ? message : (subtitle.length ? subtitle : header));
+                    NSString *sig = [NSString stringWithFormat:@"%@\x1f%@", displayTitle, displayBody];
+                    BOOL isDup = [sig isEqualToString:sLastNotifSig] &&
+                                 (CFAbsoluteTimeGetCurrent() - sLastNotifShownAt < sCfg.bannerDuration + 2.5);
+                    if (!isDup) showNotificationRequest(req);
+                } @catch (__unused NSException *e) {}
+            }
         }
     } else if (sCfg.bannerMode == NABannerMorphNative) {
         sNativeBannerShowing = YES;
@@ -1262,7 +1307,7 @@ static void tick(BOOL force) {
                     ? MAX(sCfg.bannerTopOffset + sCfg.offsetY, island.origin.y - 2.0)
                     : sCfg.bannerTopOffset + sCfg.offsetY;
                 applyTwoLayerStyle(v.layer, v.layer, [[NSDate date] timeIntervalSince1970] * 1000.0, sCfg.bannerRadius, YES);
-                naAnimateExpand(v.layer, island.size.width, island.size.height, CGRectGetMidY(island),
+                naAnimateExpand(v.layer, v.layer, island.size.width, island.size.height, CGRectGetMidY(island),
                                 tw, th, targetTopY + th / 2.0, sCfg.bannerRadius);
             }
         } @catch (__unused NSException *e) {}
