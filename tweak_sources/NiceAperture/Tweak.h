@@ -31,4 +31,7 @@
 - (NCNotificationRequest *)notificationRequest;
 @end
 
+@interface SBSystemApertureContainerView : UIView
+@end
+
 #endif /* NICEAPERTURE_TWEAK_H */

@@ -53,6 +53,8 @@ enum {
 typedef struct {
     int bannerMode;
     BOOL testBanner;
+    BOOL showIdleFrame;
+    BOOL autoAlign;
     int bannerBgStyle;
     CGFloat bgR, bgG, bgB;
     BOOL hasBgColor;
@@ -142,6 +144,10 @@ static NSUInteger sBannerToken = 0;
 static CFAbsoluteTime sLastNotifPostedAt = 0;
 static CFAbsoluteTime sLastAdaptiveCheck = 0;
 static CFAbsoluteTime sLastSceneCheck = 0;
+static BOOL sHasLiveIslandRect = NO;
+static CGRect sLiveIslandRect;
+static CFAbsoluteTime sLastIslandProbe = 0;
+static CFAbsoluteTime sLastHookProbe = 0;
 
 static NSString *sLastPillKey = nil;
 static NSString *sLastBannerKey = nil;
@@ -231,6 +237,8 @@ static void loadConfig(void) {
     sCfg.bannerMode = rl_pref_choice("NiceAperture", "bannerMode");
     if (sCfg.bannerMode < 0 || sCfg.bannerMode > NABannerOff) sCfg.bannerMode = NABannerIslandCapsule;
     sCfg.testBanner = naPrefBool("testBanner", NO);
+    sCfg.showIdleFrame = naPrefBool("showIdleFrame", NO);
+    sCfg.autoAlign = naPrefBool("autoAlign", YES);
     sCfg.bannerBgStyle = rl_pref_choice("NiceAperture", "bannerBgStyle");
     if (sCfg.bannerBgStyle < 0 || sCfg.bannerBgStyle > NABgCustom) sCfg.bannerBgStyle = NABgOLEDBlack;
 
@@ -339,7 +347,7 @@ static void loadConfig(void) {
     sCfg.height = naPrefDouble("height", 37.0, 22.0, 64.0);
     sCfg.pillTopY = naPrefDouble("pillTopY", 11.0, 0.0, 50.0);
     sCfg.offsetX = naPrefDouble("offsetX", 0.0, -80.0, 80.0);
-    sCfg.offsetY = naPrefDouble("offsetY", 0.0, -10.0, 80.0);
+    sCfg.offsetY = naPrefDouble("offsetY", 0.0, -20.0, 80.0);
     sCfg.hideLandscape = naPrefBool("hideLandscape", YES);
     sCfg.isEnglish = (rl_pref_choice("NiceAperture", "lang") == 1);
 #endif
@@ -787,8 +795,80 @@ static CGSize naHostSize(void) {
     return [UIScreen mainScreen].bounds.size;
 }
 
+static BOOL naIsValidIslandRect(CGRect r, CGFloat hostW) {
+    if (!isfinite(r.origin.x) || !isfinite(r.origin.y) || !isfinite(r.size.width) || !isfinite(r.size.height)) return NO;
+    if (r.size.width < 80.0 || r.size.width > hostW - 10.0) return NO;
+    if (r.size.height < 24.0 || r.size.height > 180.0) return NO;
+    if (r.origin.y < 2.0 || r.origin.y > 60.0) return NO;
+    if (fabs(CGRectGetMidX(r) - hostW / 2.0) > 45.0) return NO;
+    return YES;
+}
+
+static BOOL naProbeViewRect(UIView *v, CGFloat hostW, CGRect *outRect) {
+    if (!v) return NO;
+    @try {
+        if (v.hidden || v.alpha <= 0.01) return NO;
+        CGRect r = [v convertRect:v.bounds toView:nil];
+        if (naIsValidIslandRect(r, hostW)) { if (outRect) *outRect = r; return YES; }
+    } @catch (__unused NSException *e) {}
+    @try {
+        CGRect f = v.frame;
+        if (naIsValidIslandRect(f, hostW)) { if (outRect) *outRect = f; return YES; }
+    } @catch (__unused NSException *e) {}
+    return NO;
+}
+
+static void naDetectLiveIslandFrame(CGFloat hostW, BOOL force) {
+#ifdef RL_TWEAK_H
+    CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+    if (!force && now - sLastIslandProbe < 0.5) return;
+    sLastIslandProbe = now;
+    const char *names[2] = { "SBSystemApertureContainerView", "_SBSystemApertureContainerView" };
+    BOOL foundAny = NO;
+    CGRect best = CGRectZero;
+    double bestScore = -1.0;
+    for (int n = 0; n < 2; n++) {
+        NSArray *list = nil;
+        @try { list = rl_find_views(names[n]); } @catch (__unused NSException *e) {}
+        for (UIView *v in list) {
+            CGRect r = CGRectZero;
+            if (!naProbeViewRect(v, hostW, &r)) continue;
+            BOOL isCompact = (r.size.width >= 100.0 && r.size.height >= 30.0 && r.size.height <= 50.0);
+            double score = (isCompact ? 100000.0 : 0.0) + (r.size.width * r.size.height);
+            if (score > bestScore) { bestScore = score; best = r; foundAny = YES; }
+        }
+        if (foundAny) break;
+    }
+    if (foundAny) { sLiveIslandRect = best; sHasLiveIslandRect = YES; }
+#endif
+}
+
+static CGRect naFallbackIslandRect(CGFloat hostW) {
+    CGFloat topInset = 0.0;
+    @try {
+        if (sOverlayWindow) {
+            CGFloat ti = sOverlayWindow.safeAreaInsets.top;
+            if (ti >= 40.0) topInset = ti;
+        }
+    } @catch (__unused NSException *e) {}
+    CGFloat w = 126.0, h = 36.67, y = 11.33;
+    if (topInset >= 60.5) y = topInset - 48.0;
+    else if (topInset >= 54.0) y = topInset - 47.67;
+    else if (hostW == 402.0 || hostW == 440.0 || hostW == 420.0) y = 14.0;
+    return CGRectMake((hostW - w) / 2.0, y, w, h);
+}
+
+static CGRect naResolveIslandRect(CGFloat hostW, BOOL forceProbe) {
+    if (sCfg.autoAlign) {
+        naDetectLiveIslandFrame(hostW, forceProbe);
+        CGRect base = sHasLiveIslandRect ? sLiveIslandRect : naFallbackIslandRect(hostW);
+        return CGRectMake(base.origin.x + sCfg.offsetX, base.origin.y + sCfg.offsetY, base.size.width, base.size.height);
+    }
+    return CGRectMake((hostW - sCfg.width) / 2.0 + sCfg.offsetX, sCfg.pillTopY + sCfg.offsetY, sCfg.width, sCfg.height);
+}
+
 static void setIdlePillVisible(BOOL visible) {
-    if (sPillShadow) sPillShadow.hidden = !visible;
+    if (sPillShadow) sPillShadow.hidden = !(visible && sCfg.showIdleFrame);
     if (!visible) {
         if (sLeftLabel) sLeftLabel.hidden = YES;
         if (sRightLabel) sRightLabel.hidden = YES;
@@ -798,10 +878,13 @@ static void setIdlePillVisible(BOOL visible) {
 
 static void layoutBannerCard(CGFloat hostW) {
     if (!sBannerShadow || !sBannerCard) return;
+    CGRect island = naResolveIslandRect(hostW, NO);
     CGFloat bw = MIN(sCfg.bannerWidth, hostW - 16.0);
     CGFloat bh = sCfg.bannerHeight;
     CGFloat bx = (hostW - bw) / 2.0 + sCfg.offsetX;
-    CGFloat by = sCfg.bannerTopOffset + sCfg.offsetY;
+    CGFloat by = sCfg.autoAlign
+        ? MAX(sCfg.bannerTopOffset + sCfg.offsetY, island.origin.y - 2.0)
+        : sCfg.bannerTopOffset + sCfg.offsetY;
     sBannerShadow.frame = CGRectMake(bx, by, bw, bh);
     sBannerCard.frame = CGRectMake(0, 0, bw, bh);
 
@@ -846,12 +929,16 @@ static void hideIslandBanner(BOOL immediate) {
         setIdlePillVisible(!sNativeBannerShowing);
         return;
     }
-    CGFloat pillCY = sCfg.pillTopY + sCfg.offsetY + sCfg.height / 2.0;
+    CGRect island = naResolveIslandRect(hostW, NO);
+    CGFloat pillCY = CGRectGetMidY(island);
     CGFloat bw = MIN(sCfg.bannerWidth, hostW - 16.0);
     CGFloat bh = sCfg.bannerHeight;
-    CGFloat targetCY = sCfg.bannerTopOffset + sCfg.offsetY + bh / 2.0;
-    naAnimateCollapse(sBannerShadow.layer, sCfg.width, sCfg.height, pillCY, bw, bh, targetCY, sCfg.bannerRadius);
-    naAnimateCollapse(sBannerCard.layer, sCfg.width, sCfg.height, pillCY, bw, bh, targetCY, sCfg.bannerRadius);
+    CGFloat targetTopY = sCfg.autoAlign
+        ? MAX(sCfg.bannerTopOffset + sCfg.offsetY, island.origin.y - 2.0)
+        : sCfg.bannerTopOffset + sCfg.offsetY;
+    CGFloat targetCY = targetTopY + bh / 2.0;
+    naAnimateCollapse(sBannerShadow.layer, island.size.width, island.size.height, pillCY, bw, bh, targetCY, sCfg.bannerRadius);
+    naAnimateCollapse(sBannerCard.layer, island.size.width, island.size.height, pillCY, bw, bh, targetCY, sCfg.bannerRadius);
 
     CGFloat delay = MAX(0.18, sCfg.animSpeed * 0.7);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -901,12 +988,16 @@ static void showIslandBanner(NSString *appName, NSString *title, NSString *body,
     sOverlayWindow.hidden = NO;
     sBannerShadow.hidden = NO;
 
-    CGFloat pillCY = sCfg.pillTopY + sCfg.offsetY + sCfg.height / 2.0;
+    CGRect island = naResolveIslandRect(host.width, NO);
+    CGFloat pillCY = CGRectGetMidY(island);
     CGFloat bw = MIN(sCfg.bannerWidth, host.width - 16.0);
     CGFloat bh = sCfg.bannerHeight;
-    CGFloat targetCY = sCfg.bannerTopOffset + sCfg.offsetY + bh / 2.0;
-    naAnimateExpand(sBannerShadow.layer, sCfg.width, sCfg.height, pillCY, bw, bh, targetCY, sCfg.bannerRadius);
-    naAnimateExpand(sBannerCard.layer, sCfg.width, sCfg.height, pillCY, bw, bh, targetCY, sCfg.bannerRadius);
+    CGFloat targetTopY = sCfg.autoAlign
+        ? MAX(sCfg.bannerTopOffset + sCfg.offsetY, island.origin.y - 2.0)
+        : sCfg.bannerTopOffset + sCfg.offsetY;
+    CGFloat targetCY = targetTopY + bh / 2.0;
+    naAnimateExpand(sBannerShadow.layer, island.size.width, island.size.height, pillCY, bw, bh, targetCY, sCfg.bannerRadius);
+    naAnimateExpand(sBannerCard.layer, island.size.width, island.size.height, pillCY, bw, bh, targetCY, sCfg.bannerRadius);
 
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(sCfg.bannerDuration * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if (myToken != sBannerToken) return;
@@ -1023,8 +1114,19 @@ static void tick(BOOL force) {
     }
     if (sNativeBannerShowing) return;
 
-    sPillShadow.hidden = NO;
-    applyTwoLayerStyle(sPillShadow.layer, sPillView.layer, nowMs, sCfg.height / 2.0, NO);
+    CGRect island = naResolveIslandRect(host.width, force);
+    CGFloat pad = (sCfg.showIdleFrame && sCfg.autoAlign && sCfg.borderStyle != NABorderOff && sCfg.borderWidth > 0.0) ? sCfg.borderWidth : 0.0;
+    CGFloat px = island.origin.x - pad;
+    CGFloat py = island.origin.y - pad;
+    CGFloat pw = island.size.width + pad * 2.0;
+    CGFloat ph = island.size.height + pad * 2.0;
+
+    if (sCfg.showIdleFrame) {
+        sPillShadow.hidden = NO;
+        applyTwoLayerStyle(sPillShadow.layer, sPillView.layer, nowMs, ph / 2.0, NO);
+    } else {
+        sPillShadow.hidden = YES;
+    }
 
     NSDate *now = [NSDate date];
     NSString *tk = [NSString stringWithFormat:@"%d|%.1f|%@|%@|%@|%@|%lld",
@@ -1037,24 +1139,25 @@ static void tick(BOOL force) {
         sBottomSize = updateBadge(sBottomLabel, sBottomText, NSTextAlignmentCenter, now);
     }
 
-    NSString *lk = [NSString stringWithFormat:@"%.0f,%.0f|%.1f,%.1f,%.1f,%.1f,%.1f|%.2f|%.0f,%.0f|%.0f,%.0f|%.0f,%.0f",
-                    host.width, host.height, sCfg.width, sCfg.height, sCfg.pillTopY, sCfg.offsetX, sCfg.offsetY, sCfg.pillBgAlpha,
+    NSString *lk = [NSString stringWithFormat:@"%.0f,%.0f|%d,%d,%.2f,%d|%.2f,%.2f,%.2f,%.2f|%.2f|%.0f,%.0f|%.0f,%.0f|%.0f,%.0f",
+                    host.width, host.height, sCfg.showIdleFrame, sCfg.autoAlign, sCfg.borderWidth, sCfg.borderStyle,
+                    px, py, pw, ph, sCfg.pillBgAlpha,
                     sLeftSize.width, sLeftSize.height, sRightSize.width, sRightSize.height, sBottomSize.width, sBottomSize.height];
     if (force || textChanged || !sLastLayoutKey || ![lk isEqualToString:sLastLayoutKey]) {
         sLastLayoutKey = lk;
-        CGFloat px = (host.width - sCfg.width) / 2.0 + sCfg.offsetX;
-        CGFloat py = sCfg.pillTopY + sCfg.offsetY;
-        sPillShadow.frame = CGRectMake(px, py, sCfg.width, sCfg.height);
-        sPillView.frame = CGRectMake(0, 0, sCfg.width, sCfg.height);
-        sPillView.backgroundColor = sCfg.pillBgAlpha > 0.001
-            ? [UIColor colorWithRed:0 green:0 blue:0 alpha:sCfg.pillBgAlpha]
-            : [UIColor clearColor];
+        if (sCfg.showIdleFrame) {
+            sPillShadow.frame = CGRectMake(px, py, pw, ph);
+            sPillView.frame = CGRectMake(0, 0, pw, ph);
+            sPillView.backgroundColor = sCfg.pillBgAlpha > 0.001
+                ? [UIColor colorWithRed:0 green:0 blue:0 alpha:sCfg.pillBgAlpha]
+                : [UIColor clearColor];
+        }
         if (sLeftSize.width > 0)
-            sLeftLabel.frame = CGRectMake(px - sLeftSize.width - 6.0, py + (sCfg.height - sLeftSize.height) / 2.0, sLeftSize.width, sLeftSize.height);
+            sLeftLabel.frame = CGRectMake(px - sLeftSize.width - 6.0, py + (ph - sLeftSize.height) / 2.0, sLeftSize.width, sLeftSize.height);
         if (sRightSize.width > 0)
-            sRightLabel.frame = CGRectMake(px + sCfg.width + 6.0, py + (sCfg.height - sRightSize.height) / 2.0, sRightSize.width, sRightSize.height);
+            sRightLabel.frame = CGRectMake(px + pw + 6.0, py + (ph - sRightSize.height) / 2.0, sRightSize.width, sRightSize.height);
         if (sBottomSize.width > 0)
-            sBottomLabel.frame = CGRectMake((host.width - sBottomSize.width) / 2.0 + sCfg.offsetX, py + sCfg.height + 3.0, sBottomSize.width, sBottomSize.height);
+            sBottomLabel.frame = CGRectMake((host.width - sBottomSize.width) / 2.0 + sCfg.offsetX, py + ph + 3.0, sBottomSize.width, sBottomSize.height);
     }
 }
 
@@ -1085,6 +1188,32 @@ static void tick(BOOL force) {
             }
         }
     } @catch (__unused NSException *e) {}
+}
+
+%end
+
+%hook SBSystemApertureContainerView
+
+- (void)layoutSubviews {
+    %orig;
+    CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+    if (now - sLastHookProbe < 0.1) return;
+    sLastHookProbe = now;
+    if (!sOverlayWindow) return;
+    CGFloat hostW = naHostSize().width;
+    CGRect r = CGRectZero;
+    if (!naProbeViewRect(self, hostW, &r)) return;
+    BOOL changed = !sHasLiveIslandRect ||
+        fabs(r.origin.x - sLiveIslandRect.origin.x) > 0.25 ||
+        fabs(r.origin.y - sLiveIslandRect.origin.y) > 0.25 ||
+        fabs(r.size.width - sLiveIslandRect.size.width) > 0.25 ||
+        fabs(r.size.height - sLiveIslandRect.size.height) > 0.25;
+    if (changed) {
+        sLiveIslandRect = r;
+        sHasLiveIslandRect = YES;
+        sLastLayoutKey = nil;
+        if (!sBannerActive && !sNativeBannerShowing) tick(NO);
+    }
 }
 
 %end
@@ -1127,9 +1256,14 @@ static void tick(BOOL force) {
                 CGFloat tw = b.size.width > 10 ? b.size.width : sCfg.bannerWidth;
                 CGFloat th = b.size.height > 10 ? b.size.height : sCfg.bannerHeight;
                 sLastBannerKey = nil;
+                CGFloat hostW = naHostSize().width;
+                CGRect island = naResolveIslandRect(hostW, NO);
+                CGFloat targetTopY = sCfg.autoAlign
+                    ? MAX(sCfg.bannerTopOffset + sCfg.offsetY, island.origin.y - 2.0)
+                    : sCfg.bannerTopOffset + sCfg.offsetY;
                 applyTwoLayerStyle(v.layer, v.layer, [[NSDate date] timeIntervalSince1970] * 1000.0, sCfg.bannerRadius, YES);
-                naAnimateExpand(v.layer, sCfg.width, sCfg.height, sCfg.pillTopY + sCfg.offsetY + sCfg.height / 2.0,
-                                tw, th, sCfg.bannerTopOffset + sCfg.offsetY + th / 2.0, sCfg.bannerRadius);
+                naAnimateExpand(v.layer, island.size.width, island.size.height, CGRectGetMidY(island),
+                                tw, th, targetTopY + th / 2.0, sCfg.bannerRadius);
             }
         } @catch (__unused NSException *e) {}
     }

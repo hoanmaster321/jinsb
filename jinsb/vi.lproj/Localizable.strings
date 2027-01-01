@@ -158,6 +158,8 @@
 "Anim" = "Chạy thử";
 "Banner to Island" = "Thông báo thành Đảo";
 "Test Island Banner" = "Thử thông báo Đảo";
+"Idle Island Frame" = "Khung viền Đảo chờ";
+"Auto Align Island" = "Tự căn vị trí Đảo";
 "Banner Style" = "Kiểu nền thông báo";
 "Banner Background" = "Màu nền thông báo";
 "Banner Opacity" = "Độ mờ nền thông báo";

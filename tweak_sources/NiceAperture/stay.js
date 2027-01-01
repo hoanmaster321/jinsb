@@ -1,4 +1,5 @@
-// NiceAperture 1.2.0 - Dynamic Island Banner-to-Island notifications with deep customization,
+// NiceAperture 1.2.1 - Dynamic Island Banner-to-Island notifications with live hardware alignment
+// (SBSystemApertureContainerView + safeAreaInsets for iPhone 14–17 Pro Max), optional idle frame,
 // 3D shadow & rim glow, tunable CoreAnimation spring physics, countdown bar, and Vietnamese + Lunar info pill.
 // Compatible with both Script.m (in-app JS) and resident.js (Stay without jinsb).
 
@@ -167,6 +168,9 @@ let lastSeenPreset = null;
 let lastSeenCustomSig = null;
 let preferManual = false;
 let sceneCheckAt = 0;
+let liveIslandRect = null;
+let lastIslandProbeAt = 0;
+let lastHookProbeAt = 0;
 let cachedSizes = { left: [0, 0], right: [0, 0], bottom: [0, 0] };
 
 let cachedTokenState = {
@@ -435,6 +439,8 @@ function readConfig() {
     lang,
     bannerMode,
     testBanner: Boolean(pref('testBanner')),
+    showIdleFrame: Boolean(pref('showIdleFrame')),
+    autoAlign: pref('autoAlign') === null || pref('autoAlign') === undefined ? true : Boolean(pref('autoAlign')),
     bannerBgStyle,
     bannerBgColor: String(pref('bannerBgColor') || '#0D0D12'),
     bannerBgAlpha: numPref('bannerBgAlpha', 0.95, 0.3, 1.0),
@@ -474,7 +480,7 @@ function readConfig() {
     height: numPref('height', 37, 22, 64),
     pillTopY: numPref('pillTopY', 11, 0, 50),
     offsetX: numPref('offsetX', 0, -80, 80),
-    offsetY: numPref('offsetY', 0, -10, 80),
+    offsetY: numPref('offsetY', 0, -20, 80),
     hideLandscape: pref('hideLandscape') === null || pref('hideLandscape') === undefined ? true : Boolean(pref('hideLandscape')),
   };
 }
@@ -1334,12 +1340,95 @@ function hostBounds() {
   }
 }
 
+function isValidIslandRect(r, hostW) {
+  if (!Array.isArray(r) || r.length < 4) return false;
+  const x = Number(r[0]), y = Number(r[1]), w = Number(r[2]), h = Number(r[3]);
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(w) || !Number.isFinite(h)) return false;
+  if (w < 80 || w > hostW - 10) return false;
+  if (h < 24 || h > 180) return false;
+  if (y < 2 || y > 60) return false;
+  if (Math.abs((x + w / 2) - hostW / 2) > 45) return false;
+  return true;
+}
+
+function probeViewRect(v, hostW) {
+  if (!v) return null;
+  try {
+    if (v.isHidden && v.isHidden()) return null;
+    if (v.alpha && Number(v.alpha()) <= 0.01) return null;
+  } catch (e) {}
+  try {
+    const r = v.convertRect_toView_(v.bounds(), null);
+    if (isValidIslandRect(r, hostW)) return [Number(r[0]), Number(r[1]), Number(r[2]), Number(r[3])];
+  } catch (e) {}
+  try {
+    const f = v.frame();
+    if (isValidIslandRect(f, hostW)) return [Number(f[0]), Number(f[1]), Number(f[2]), Number(f[3])];
+  } catch (e) {}
+  return null;
+}
+
+function detectLiveIslandFrame(hostW, force) {
+  const nowMs = Date.now();
+  if (!force && nowMs - lastIslandProbeAt < 500) return liveIslandRect;
+  lastIslandProbeAt = nowMs;
+  if (typeof views !== 'function') return liveIslandRect;
+
+  const names = ['SBSystemApertureContainerView', '_SBSystemApertureContainerView'];
+  let best = null;
+  let bestScore = -1;
+  for (let n = 0; n < names.length; n++) {
+    let found = [];
+    try { found = views(names[n]) || []; } catch (e) { found = []; }
+    for (let i = 0; i < found.length; i++) {
+      const r = probeViewRect(found[i], hostW);
+      if (!r) continue;
+      const isCompactPill = r[2] >= 100 && r[3] >= 30 && r[3] <= 50;
+      const score = (isCompactPill ? 100000 : 0) + (r[2] * r[3]);
+      if (score > bestScore) { bestScore = score; best = r; }
+    }
+    if (best) break;
+  }
+  if (best) liveIslandRect = best;
+  return liveIslandRect;
+}
+
+function fallbackIslandRect(hostW) {
+  let topInset = 0;
+  try {
+    if (overlayWindow && overlayWindow.safeAreaInsets) {
+      const insets = overlayWindow.safeAreaInsets();
+      if (Array.isArray(insets) && Number(insets[0]) >= 40) topInset = Number(insets[0]);
+    }
+  } catch (e) {}
+
+  let y = 11.33;
+  const w = 126.0;
+  const h = 36.67;
+  if (topInset >= 60.5) y = topInset - 48.0;
+  else if (topInset >= 54) y = topInset - 47.67;
+  else if (hostW === 402 || hostW === 440 || hostW === 420) y = 14.0;
+  return [(hostW - w) / 2, y, w, h];
+}
+
+function resolveIslandRect(cfg, hostW, forceProbe) {
+  if (cfg.autoAlign) {
+    detectLiveIslandFrame(hostW, forceProbe);
+    const base = liveIslandRect || fallbackIslandRect(hostW);
+    return [base[0] + cfg.offsetX, base[1] + cfg.offsetY, base[2], base[3]];
+  }
+  return [(hostW - cfg.width) / 2 + cfg.offsetX, cfg.pillTopY + cfg.offsetY, cfg.width, cfg.height];
+}
+
 function layoutBannerCard(cfg, hostW) {
   if (!bannerShadowView || !bannerCard) return;
+  const island = resolveIslandRect(cfg, hostW, false);
   const bw = Math.min(cfg.bannerWidth, hostW - 16);
   const bh = cfg.bannerHeight;
   const bx = (hostW - bw) / 2 + cfg.offsetX;
-  const by = cfg.bannerTopOffset + cfg.offsetY;
+  const by = cfg.autoAlign
+    ? Math.max(cfg.bannerTopOffset + cfg.offsetY, island[1] - 2.0)
+    : cfg.bannerTopOffset + cfg.offsetY;
 
   bannerShadowView.setFrame_([bx, by, bw, bh]);
   bannerCard.setFrame_([0, 0, bw, bh]);
@@ -1396,8 +1485,9 @@ function applyBannerPalette(cfg, nowMs) {
   }
 }
 
-function setIdlePillVisible(visible) {
-  if (pillShadowView) pillShadowView.setHidden_(!visible);
+function setIdlePillVisible(visible, cfg) {
+  const c = cfg || readConfig();
+  if (pillShadowView) pillShadowView.setHidden_(!(visible && c.showIdleFrame));
   if (!visible) {
     if (leftLabel) leftLabel.setHidden_(true);
     if (rightLabel) rightLabel.setHidden_(true);
@@ -1448,17 +1538,19 @@ function hideIslandBanner(immediate) {
     bannerActive = false;
     bannerCollapsing = false;
     bannerShadowView.setHidden_(true);
-    setIdlePillVisible(isActive && !nativeBannerShowing);
+    setIdlePillVisible(isActive && !nativeBannerShowing, cfg);
     return;
   }
 
   bannerCollapsing = true;
-  const pillCenterY = cfg.pillTopY + cfg.offsetY + cfg.height / 2;
+  const island = resolveIslandRect(cfg, hostW, false);
+  const pillCenterY = island[1] + island[3] / 2;
   const bw = Math.min(cfg.bannerWidth, hostW - 16);
   const bh = cfg.bannerHeight;
-  const targetCenterY = cfg.bannerTopOffset + cfg.offsetY + bh / 2;
-  animateCollapseToIsland(bannerShadowView.layer(), cfg.width, cfg.height, pillCenterY, bw, bh, targetCenterY, cfg.bannerRadius, cfg);
-  animateCollapseToIsland(bannerCard.layer(), cfg.width, cfg.height, pillCenterY, bw, bh, targetCenterY, cfg.bannerRadius, cfg);
+  const targetTopY = cfg.autoAlign ? Math.max(cfg.bannerTopOffset + cfg.offsetY, island[1] - 2.0) : cfg.bannerTopOffset + cfg.offsetY;
+  const targetCenterY = targetTopY + bh / 2;
+  animateCollapseToIsland(bannerShadowView.layer(), island[2], island[3], pillCenterY, bw, bh, targetCenterY, cfg.bannerRadius, cfg);
+  animateCollapseToIsland(bannerCard.layer(), island[2], island[3], pillCenterY, bw, bh, targetCenterY, cfg.bannerRadius, cfg);
 
   const delay = Math.max(0.18, cfg.animSpeed * 0.7);
   after(delay, () => {
@@ -1466,7 +1558,7 @@ function hideIslandBanner(immediate) {
     bannerActive = false;
     bannerCollapsing = false;
     bannerShadowView.setHidden_(true);
-    setIdlePillVisible(isActive && !nativeBannerShowing);
+    setIdlePillVisible(isActive && !nativeBannerShowing, readConfig());
     lastTextKey = '';
     if (isActive) tick(true);
   });
@@ -1487,7 +1579,7 @@ function showIslandBanner(info) {
   lastBannerAppearanceKey = '';
 
   const nowMs = Date.now();
-  setIdlePillVisible(false);
+  setIdlePillVisible(false, cfg);
   layoutBannerCard(cfg, hostW);
   applyBannerPalette(cfg, nowMs);
   applyTwoLayerStyle(bannerShadowView.layer(), bannerCard.layer(), cfg, nowMs, cfg.bannerRadius, true);
@@ -1521,12 +1613,14 @@ function showIslandBanner(info) {
   overlayWindow.setHidden_(false);
   bannerShadowView.setHidden_(false);
 
-  const pillCenterY = cfg.pillTopY + cfg.offsetY + cfg.height / 2;
+  const island = resolveIslandRect(cfg, hostW, false);
+  const pillCenterY = island[1] + island[3] / 2;
   const bw = Math.min(cfg.bannerWidth, hostW - 16);
   const bh = cfg.bannerHeight;
-  const targetCenterY = cfg.bannerTopOffset + cfg.offsetY + bh / 2;
-  animateExpandFromIsland(bannerShadowView.layer(), cfg.width, cfg.height, pillCenterY, bw, bh, targetCenterY, cfg.bannerRadius, cfg);
-  animateExpandFromIsland(bannerCard.layer(), cfg.width, cfg.height, pillCenterY, bw, bh, targetCenterY, cfg.bannerRadius, cfg);
+  const targetTopY = cfg.autoAlign ? Math.max(cfg.bannerTopOffset + cfg.offsetY, island[1] - 2.0) : cfg.bannerTopOffset + cfg.offsetY;
+  const targetCenterY = targetTopY + bh / 2;
+  animateExpandFromIsland(bannerShadowView.layer(), island[2], island[3], pillCenterY, bw, bh, targetCenterY, cfg.bannerRadius, cfg);
+  animateExpandFromIsland(bannerCard.layer(), island[2], island[3], pillCenterY, bw, bh, targetCenterY, cfg.bannerRadius, cfg);
 
   after(cfg.bannerDuration, () => {
     if (myToken !== bannerToken) return;
@@ -1553,17 +1647,20 @@ function morphNativeBannerView(vc, expanding) {
 
     if (expanding) {
       nativeBannerShowing = true;
-      setIdlePillVisible(false);
+      setIdlePillVisible(false, cfg);
+      const [hostW] = hostBounds();
+      const island = resolveIslandRect(cfg, hostW, false);
       const b = view.bounds();
       const targetW = Number(b[2]) || cfg.bannerWidth;
       const targetH = Number(b[3]) || cfg.bannerHeight;
+      const targetTopY = cfg.autoAlign ? Math.max(cfg.bannerTopOffset + cfg.offsetY, island[1] - 2.0) : cfg.bannerTopOffset + cfg.offsetY;
       const nowMs = Date.now();
       lastBannerAppearanceKey = '';
       applyTwoLayerStyle(layer, layer, cfg, nowMs, cfg.bannerRadius, true);
-      animateExpandFromIsland(layer, cfg.width, cfg.height, cfg.pillTopY + cfg.offsetY + cfg.height / 2, targetW, targetH, cfg.bannerTopOffset + cfg.offsetY + targetH / 2, cfg.bannerRadius, cfg);
+      animateExpandFromIsland(layer, island[2], island[3], island[1] + island[3] / 2, targetW, targetH, targetTopY + targetH / 2, cfg.bannerRadius, cfg);
     } else {
       nativeBannerShowing = false;
-      if (!bannerActive) setIdlePillVisible(isActive);
+      if (!bannerActive) setIdlePillVisible(isActive, cfg);
     }
   } catch (e) {}
 }
@@ -1586,18 +1683,20 @@ function updateBadge(label, cfg, text, align, now) {
   return [Math.ceil(Number(fit[0]) || 0) + 4, Math.ceil(Number(fit[1]) || 0) + 2];
 }
 
-function layoutIdlePill(cfg, hostW, leftSize, rightSize, bottomSize) {
-  const pillW = cfg.width;
-  const pillH = cfg.height;
-  const pillX = (hostW - pillW) / 2 + cfg.offsetX;
-  const pillY = cfg.pillTopY + cfg.offsetY;
+function layoutIdlePill(cfg, hostW, island, leftSize, rightSize, bottomSize) {
+  const pad = cfg.showIdleFrame && cfg.autoAlign && cfg.borderStyle !== 'Off' && cfg.borderWidth > 0 ? cfg.borderWidth : 0;
+  const pillX = island[0] - pad;
+  const pillY = island[1] - pad;
+  const pillW = island[2] + pad * 2;
+  const pillH = island[3] + pad * 2;
 
-  pillShadowView.setFrame_([pillX, pillY, pillW, pillH]);
-  pillView.setFrame_([0, 0, pillW, pillH]);
-
-  const bgAlpha = cfg.pillBgAlpha;
-  const UIColor = cls('UIColor');
-  pillView.setBackgroundColor_(bgAlpha > 0.001 ? UIColor.colorWithRed_green_blue_alpha_(0, 0, 0, bgAlpha) : UIColor.clearColor());
+  if (cfg.showIdleFrame) {
+    pillShadowView.setFrame_([pillX, pillY, pillW, pillH]);
+    pillView.setFrame_([0, 0, pillW, pillH]);
+    const bgAlpha = cfg.pillBgAlpha;
+    const UIColor = cls('UIColor');
+    pillView.setBackgroundColor_(bgAlpha > 0.001 ? UIColor.colorWithRed_green_blue_alpha_(0, 0, 0, bgAlpha) : UIColor.clearColor());
+  }
 
   if (leftSize[0] > 0) leftLabel.setFrame_([pillX - leftSize[0] - 6, pillY + (pillH - leftSize[1]) / 2, leftSize[0], leftSize[1]]);
   if (rightSize[0] > 0) rightLabel.setFrame_([pillX + pillW + 6, pillY + (pillH - rightSize[1]) / 2, rightSize[0], rightSize[1]]);
@@ -1652,8 +1751,16 @@ function tick(force) {
   }
   if (nativeBannerShowing) return;
 
-  pillShadowView.setHidden_(false);
-  applyTwoLayerStyle(pillShadowView.layer(), pillView.layer(), cfg, nowMs, cfg.height / 2, false);
+  const island = resolveIslandRect(cfg, hostW, force);
+  const pad = cfg.showIdleFrame && cfg.autoAlign && cfg.borderStyle !== 'Off' && cfg.borderWidth > 0 ? cfg.borderWidth : 0;
+  const pillRadius = (island[3] + pad * 2) / 2;
+
+  if (cfg.showIdleFrame) {
+    pillShadowView.setHidden_(false);
+    applyTwoLayerStyle(pillShadowView.layer(), pillView.layer(), cfg, nowMs, pillRadius, false);
+  } else {
+    pillShadowView.setHidden_(true);
+  }
 
   const tk = textRenderKey(cfg, now);
   const textChanged = force || tk !== lastTextKey;
@@ -1665,12 +1772,13 @@ function tick(force) {
   }
 
   const lk = [
-    hostW, hostH, cfg.width, cfg.height, cfg.pillTopY, cfg.offsetX, cfg.offsetY, cfg.pillBgAlpha,
+    hostW, hostH, cfg.showIdleFrame, cfg.autoAlign, cfg.borderWidth, cfg.borderStyle,
+    island.map(v => v.toFixed(2)).join(','), cfg.offsetX, cfg.offsetY, cfg.pillBgAlpha,
     cachedSizes.left.join(','), cachedSizes.right.join(','), cachedSizes.bottom.join(','),
   ].join('|');
   if (force || textChanged || lk !== lastLayoutKey) {
     lastLayoutKey = lk;
-    layoutIdlePill(cfg, hostW, cachedSizes.left, cachedSizes.right, cachedSizes.bottom);
+    layoutIdlePill(cfg, hostW, island, cachedSizes.left, cachedSizes.right, cachedSizes.bottom);
   }
 }
 
@@ -1701,6 +1809,29 @@ if (cls('STUIStatusBarStringView')) {
     if (bottomLabel) try { bottomLabel.setTextColor_(c); } catch (e) {}
     lastPillAppearanceKey = '';
     if (isActive) tick(true);
+  });
+}
+
+if (cls('SBSystemApertureContainerView')) {
+  hook('SBSystemApertureContainerView', 'layoutSubviews', (self, orig) => {
+    orig();
+    if (!isActive) return;
+    const nowMs = Date.now();
+    if (nowMs - lastHookProbeAt < 100) return;
+    lastHookProbeAt = nowMs;
+    const [hostW] = hostBounds();
+    const r = probeViewRect(self, hostW);
+    if (!r) return;
+    const changed = !liveIslandRect ||
+      Math.abs(r[0] - liveIslandRect[0]) > 0.25 ||
+      Math.abs(r[1] - liveIslandRect[1]) > 0.25 ||
+      Math.abs(r[2] - liveIslandRect[2]) > 0.25 ||
+      Math.abs(r[3] - liveIslandRect[3]) > 0.25;
+    if (changed) {
+      liveIslandRect = r;
+      lastLayoutKey = '';
+      if (!bannerActive && !nativeBannerShowing) tick(false);
+    }
   });
 }
 
@@ -1809,6 +1940,8 @@ if (typeof module !== 'undefined' && module.exports) {
     resolveBannerPalette,
     solarToLunarVN,
     readConfig,
+    resolveIslandRect,
+    fallbackIslandRect,
     showIslandBanner,
     hideIslandBanner,
     triggerTestBanner,

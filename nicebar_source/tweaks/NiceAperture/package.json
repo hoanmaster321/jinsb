@@ -1,7 +1,7 @@
 {
   "id": "com.hoanmaster321.niceaperture",
   "name": "NiceAperture",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "author": "hoanmaster321",
   "section": "Dynamic Island",
   "description": "Dynamic Island Banner-to-Island notifications with deep customization, 3D shadow & rim glow, tunable spring physics, countdown bar, and Vietnamese + Lunar info pill.",
@@ -22,6 +22,18 @@
       "title": "Test Island Banner",
       "kind": "switch",
       "default": false
+    },
+    {
+      "key": "showIdleFrame",
+      "title": "Idle Island Frame",
+      "kind": "switch",
+      "default": false
+    },
+    {
+      "key": "autoAlign",
+      "title": "Auto Align Island",
+      "kind": "switch",
+      "default": true
     },
     {
       "key": "bannerBgStyle",
@@ -370,7 +382,7 @@
       "title": "Offset Y",
       "kind": "slider",
       "default": 0,
-      "min": -10,
+      "min": -20,
       "max": 80,
       "step": 0.5
     },
@@ -428,7 +440,7 @@
     },
     {
       "kind": "note",
-      "title": "=== KÍCH THƯỚC & MÃ ĐỊNH DẠNG (NICEBARX + LỊCH ÂM VN) ===\n• Chuẩn Dynamic Island (14 Pro/15/16/17): Width=126, Height=37, Pill Top Y=11, Offset Y=0.\n• Mã ngày giờ VN: HH/hh/mm/ss, a (SA/CH), {buoi}, E (T2..CN), EEE (Th 2..CN), EEEE (Thứ Hai..Chủ Nhật), dd/MM/MMM/MMMM/yy/yyyy.\n• Lịch Âm VN (UTC+7): {am}/{lunar} (24/11), {amfull} (24/11 ÂL), {ammung} (Mùng 1..10), {amngay}/{ld}, {amthang}/{lm}, {amnam}/{canchi} (Bính Ngọ).\n• Biến: {bat} (85%), {batnum} (85), {chg} (⚡), {temp} (Mát/Ấm/Nóng/Rất nóng), {net}/{up}/{down} (khi chạy Stay without jinsb)."
+      "title": "=== KÍCH THƯỚC, TỰ CĂN VỊ TRÍ & MÃ ĐỊNH DẠNG ===\n• Khung viền Đảo chờ (Idle Island Frame): mặc định Tắt để giữ Đảo bình thường không bị tự thêm viền. Bật lên nếu muốn hiện vòng/khung 3D quanh Đảo.\n• Tự căn vị trí Đảo (Auto Align Island): tự đo khung SBSystemApertureContainerView / safeAreaInsets thực tế (chuẩn 14 Pro / 15 / 16 / 17 Pro Max 440×956, topInset=62 → Y≈14pt). Có thể tinh chỉnh thêm bằng Offset X/Y (-20..80).\n• Mã ngày giờ VN: HH/hh/mm/ss, a (SA/CH), {buoi}, E (T2..CN), EEE (Th 2..CN), EEEE (Thứ Hai..Chủ Nhật), dd/MM/MMM/MMMM/yy/yyyy.\n• Lịch Âm VN (UTC+7): {am}/{lunar} (24/11), {amfull} (24/11 ÂL), {ammung} (Mùng 1..10), {amngay}/{ld}, {amthang}/{lm}, {amnam}/{canchi} (Bính Ngọ).\n• Biến: {bat} (85%), {batnum} (85), {chg} (⚡), {temp} (Mát/Ấm/Nóng/Rất nóng), {net}/{up}/{down} (khi chạy Stay without jinsb)."
     }
   ]
 }

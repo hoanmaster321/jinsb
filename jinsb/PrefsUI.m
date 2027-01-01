@@ -162,6 +162,7 @@
             TweakPrefsViewController *strong = me;
             if (!strong) { [timer invalidate]; return; }
             if ([strong isNiceApertureTweak]) {
+                if (strong->_naPreviewMode == 0 && ![[strong naVal:@"showIdleFrame"] boolValue]) return;
                 NSString *bs = [prefs_get(strong->_tweak, @"borderStyle") description];
                 if (![bs isEqualToString:@"Rainbow"] && ![bs isEqualToString:@"Pink Pulse"]) return;
             }
@@ -517,20 +518,33 @@ static NSDictionary<NSString *, NSDictionary *> *na_preset_values(void) {
     _naBannerGroup.hidden = (_naPreviewMode != 1);
 
     if (_naPreviewMode == 0) {
+        BOOL showFrame = [[self naVal:@"showIdleFrame"] boolValue];
         CGFloat pillW = MAX(90, [self naNum:@"width" fallback:126]);
         CGFloat pillH = MAX(22, [self naNum:@"height" fallback:37]);
         CGFloat sc = MIN(1.0, (stageB.size.width - 130.0) / MAX(1.0, pillW));
         sc = MAX(0.65, MIN(1.0, sc));
         CGFloat w = pillW * sc, h = pillH * sc;
-        CGFloat x = (stageB.size.width - w) / 2.0;
+        CGFloat bw = showFrame && ![[self naStr:@"borderStyle" fallback:@"Rainbow"] isEqualToString:@"Off"]
+            ? MAX(0, [self naNum:@"borderWidth" fallback:2.0]) * sc : 0;
+        CGFloat x = (stageB.size.width - (w + bw * 2)) / 2.0;
         CGFloat hasBottom = [self naStr:@"bottomText" fallback:@""].length > 0;
-        CGFloat y = hasBottom ? MAX(16.0, (stageB.size.height - h - 22.0) / 2.0) : (stageB.size.height - h) / 2.0;
+        CGFloat y = hasBottom ? MAX(16.0, (stageB.size.height - (h + bw * 2) - 22.0) / 2.0) : (stageB.size.height - (h + bw * 2)) / 2.0;
 
-        _naPillShadow.frame = CGRectMake(x, y, w, h);
-        _naPillInner.frame = CGRectMake(0, 0, w, h);
-        CGFloat bgA = MAX(0.0, MIN(1.0, [self naNum:@"pillBgAlpha" fallback:0.0]));
-        _naPillInner.backgroundColor = [UIColor colorWithRed:0.04 green:0.04 blue:0.06 alpha:(0.15 + 0.85 * bgA)];
-        [self naApplyTwoLayerStyleToOuter:_naPillShadow.layer inner:_naPillInner.layer radius:h / 2.0 scale:sc nowMs:nowMs];
+        CGFloat fw = w + bw * 2, fh = h + bw * 2;
+        _naPillShadow.frame = CGRectMake(x, y, fw, fh);
+        _naPillInner.frame = CGRectMake(0, 0, fw, fh);
+        if (showFrame) {
+            CGFloat bgA = MAX(0.0, MIN(1.0, [self naNum:@"pillBgAlpha" fallback:0.0]));
+            _naPillInner.backgroundColor = [UIColor colorWithRed:0.04 green:0.04 blue:0.06 alpha:(0.15 + 0.85 * bgA)];
+            [self naApplyTwoLayerStyleToOuter:_naPillShadow.layer inner:_naPillInner.layer radius:fh / 2.0 scale:sc nowMs:nowMs];
+        } else {
+            _naPillInner.backgroundColor = [UIColor colorWithRed:0.04 green:0.04 blue:0.06 alpha:0.95];
+            _naPillInner.layer.cornerRadius = fh / 2.0;
+            _naPillInner.layer.cornerCurve = kCACornerCurveContinuous;
+            _naPillInner.layer.borderWidth = 0;
+            _naPillInner.layer.shadowOpacity = 0;
+            _naPillShadow.layer.shadowOpacity = 0;
+        }
 
         BOOL isEn = [[self naStr:@"lang" fallback:@"Vietnamese"] isEqualToString:@"English"];
         CGFloat fSize = MAX(7.0, [self naNum:@"fontSize" fallback:10.0]);
@@ -544,7 +558,7 @@ static NSDictionary<NSString *, NSDictionary *> *na_preset_values(void) {
             _naLeftLabel.attributedText = nicebar_attributed_from_segments(prefs_nicebar_render_segments_lang(lt, now, YES, isEn), fSize, UIFontWeightSemibold, UIColor.labelColor, 0, 0, NSTextAlignmentRight, &lines);
             _naLeftLabel.numberOfLines = lines;
             CGSize fit = [_naLeftLabel sizeThatFits:CGSizeMake(120, 44)];
-            _naLeftLabel.frame = CGRectMake(x - fit.width - 8, y + (h - fit.height) / 2.0, fit.width + 2, fit.height + 2);
+            _naLeftLabel.frame = CGRectMake(x - fit.width - 8, y + (fh - fit.height) / 2.0, fit.width + 2, fit.height + 2);
             _naLeftLabel.hidden = NO;
         } else _naLeftLabel.hidden = YES;
 
@@ -553,7 +567,7 @@ static NSDictionary<NSString *, NSDictionary *> *na_preset_values(void) {
             _naRightLabel.attributedText = nicebar_attributed_from_segments(prefs_nicebar_render_segments_lang(rt, now, YES, isEn), fSize, UIFontWeightSemibold, UIColor.labelColor, 0, 0, NSTextAlignmentLeft, &lines);
             _naRightLabel.numberOfLines = lines;
             CGSize fit = [_naRightLabel sizeThatFits:CGSizeMake(120, 44)];
-            _naRightLabel.frame = CGRectMake(x + w + 8, y + (h - fit.height) / 2.0, fit.width + 2, fit.height + 2);
+            _naRightLabel.frame = CGRectMake(x + fw + 8, y + (fh - fit.height) / 2.0, fit.width + 2, fit.height + 2);
             _naRightLabel.hidden = NO;
         } else _naRightLabel.hidden = YES;
 
@@ -562,7 +576,7 @@ static NSDictionary<NSString *, NSDictionary *> *na_preset_values(void) {
             _naBottomLabel.attributedText = nicebar_attributed_from_segments(prefs_nicebar_render_segments_lang(bt, now, YES, isEn), fSize, UIFontWeightSemibold, UIColor.labelColor, 0, 0, NSTextAlignmentCenter, &lines);
             _naBottomLabel.numberOfLines = lines;
             CGSize fit = [_naBottomLabel sizeThatFits:CGSizeMake(stageB.size.width - 20, 52)];
-            _naBottomLabel.frame = CGRectMake((stageB.size.width - fit.width) / 2.0, y + h + 6, fit.width + 4, fit.height + 2);
+            _naBottomLabel.frame = CGRectMake((stageB.size.width - fit.width) / 2.0, y + fh + 6, fit.width + 4, fit.height + 2);
             _naBottomLabel.hidden = NO;
         } else _naBottomLabel.hidden = YES;
     } else {
@@ -724,6 +738,7 @@ static NSDictionary<NSString *, NSDictionary *> *na_preset_values(void) {
                 prefs_set(_tweak, pk, pv[pk]);
                 [_liveText removeObjectForKey:pk];
             }
+            prefs_set(_tweak, @"showIdleFrame", @YES);
         }
         _naPreviewMode = 0;
         _naModeControl.selectedSegmentIndex = 0;
@@ -737,7 +752,7 @@ static NSDictionary<NSString *, NSDictionary *> *na_preset_values(void) {
     }
     NSSet *bannerKeys = [NSSet setWithArray:@[@"bannerMode", @"testBanner", @"bannerBgStyle", @"bannerBgColor", @"bannerBgAlpha", @"bannerWidth", @"bannerHeight", @"bannerRadius", @"bannerTopOffset", @"bannerIconSize", @"bannerIconRadius", @"bannerTitleSize", @"bannerBodySize", @"bannerMaxLines", @"bannerDuration", @"bannerShowProgress", @"bannerAnim", @"animSpeed", @"springStiffness", @"springDamping", @"elevationScale"]];
     NSSet *animReplayKeys = [NSSet setWithArray:@[@"testBanner", @"bannerAnim", @"animSpeed", @"springStiffness", @"springDamping", @"elevationScale"]];
-    NSSet *idleKeys = [NSSet setWithArray:@[@"leftText", @"rightText", @"bottomText", @"width", @"height", @"pillBgAlpha", @"pillTopY"]];
+    NSSet *idleKeys = [NSSet setWithArray:@[@"showIdleFrame", @"autoAlign", @"leftText", @"rightText", @"bottomText", @"width", @"height", @"pillBgAlpha", @"pillTopY"]];
     if ([bannerKeys containsObject:key]) {
         _naPreviewMode = 1;
         _naModeControl.selectedSegmentIndex = 1;

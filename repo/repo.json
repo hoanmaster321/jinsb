@@ -5,12 +5,12 @@
   {
    "id": "com.hoanmaster321.niceaperture",
    "name": "NiceAperture",
-   "version": "1.2.0",
+   "version": "1.2.1",
    "author": "hoanmaster321",
    "description": "Dynamic Island Banner-to-Island notifications with deep customization, 3D shadow & rim glow, tunable spring physics, countdown bar, and Vietnamese + Lunar info pill.",
    "section": "Dynamic Island",
-   "file": "packages/com.hoanmaster321.niceaperture-1.2.0.json",
-   "sha256": "9ec100ee74893e088d346aaa167e44f8a8d00fec41e9bab8dde56214596d0f98"
+   "file": "packages/com.hoanmaster321.niceaperture-1.2.1.json",
+   "sha256": "a5eeed20d4df62e06214f4a5abbb4908ef6b9cb5b44f639805973e9fb12ac674"
   },
   {
    "id": "com.hoanmaster321.nicebar",
