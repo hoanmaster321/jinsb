@@ -1,7 +1,17 @@
 {
  "name": "NiceBar Source",
- "description": "NiceBarX-style status bar customizer tweaks for jinsb.",
+ "description": "NiceBar & NiceAperture status bar / Dynamic Island tweaks for jinsb.",
  "packages": [
+  {
+   "id": "com.hoanmaster321.niceaperture",
+   "name": "NiceAperture",
+   "version": "1.0.0",
+   "author": "hoanmaster321",
+   "description": "Dynamic Island glow border, rainbow/battery ring, and customizable Vietnamese + Lunar info pill.",
+   "section": "Dynamic Island",
+   "file": "packages/com.hoanmaster321.niceaperture-1.0.0.json",
+   "sha256": "5c1e15bab2a6159a3665f7857a3bd862f2d3ffda761ee02d7a2b0cc04d4b94ce"
+  },
   {
    "id": "com.hoanmaster321.nicebar",
    "name": "NiceBar",

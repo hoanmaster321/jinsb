@@ -1,0 +1,162 @@
+{
+  "id": "com.hoanmaster321.niceaperture",
+  "name": "NiceAperture",
+  "version": "1.0.0",
+  "author": "hoanmaster321",
+  "section": "Dynamic Island",
+  "description": "Dynamic Island glow border, rainbow/battery ring, and customizable Vietnamese + Lunar info pill.",
+  "prefs": [
+    {
+      "key": "preset",
+      "title": "Template",
+      "kind": "choice",
+      "default": "Rainbow Ring",
+      "options": [
+        "Use Custom",
+        "Rainbow Ring",
+        "Battery Ring",
+        "VIP Gold",
+        "Lịch Âm Island",
+        "Clock + Lunar",
+        "Neon Cyber",
+        "Minimal Glow"
+      ]
+    },
+    {
+      "key": "borderStyle",
+      "title": "Border Style",
+      "kind": "choice",
+      "default": "Rainbow",
+      "options": [
+        "Rainbow",
+        "Battery",
+        "Neon Cyan",
+        "VIP Gold",
+        "Pink Pulse",
+        "Solid",
+        "Off"
+      ]
+    },
+    {
+      "key": "borderColor",
+      "title": "Border Color",
+      "kind": "text",
+      "default": "#00E5FF"
+    },
+    {
+      "key": "borderWidth",
+      "title": "Border Width",
+      "kind": "slider",
+      "default": 2.0,
+      "min": 0,
+      "max": 5,
+      "step": 0.5
+    },
+    {
+      "key": "glowRadius",
+      "title": "Glow Radius",
+      "kind": "slider",
+      "default": 8,
+      "min": 0,
+      "max": 20,
+      "step": 1
+    },
+    {
+      "key": "pillBgAlpha",
+      "title": "Pill Background",
+      "kind": "slider",
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "step": 0.05
+    },
+    {
+      "key": "leftText",
+      "title": "Left Badge",
+      "kind": "text",
+      "default": ""
+    },
+    {
+      "key": "rightText",
+      "title": "Right Badge",
+      "kind": "text",
+      "default": ""
+    },
+    {
+      "key": "bottomText",
+      "title": "Bottom Code",
+      "kind": "text",
+      "multiline": true,
+      "default": ""
+    },
+    {
+      "key": "fontSize",
+      "title": "Font Size",
+      "kind": "slider",
+      "default": 10,
+      "min": 7,
+      "max": 16,
+      "step": 0.5
+    },
+    {
+      "key": "width",
+      "title": "Island Width",
+      "kind": "slider",
+      "default": 126,
+      "min": 90,
+      "max": 300,
+      "step": 1
+    },
+    {
+      "key": "height",
+      "title": "Island Height",
+      "kind": "slider",
+      "default": 37,
+      "min": 22,
+      "max": 60,
+      "step": 1
+    },
+    {
+      "key": "offsetX",
+      "title": "Offset X",
+      "kind": "slider",
+      "default": 0,
+      "min": -80,
+      "max": 80,
+      "step": 1
+    },
+    {
+      "key": "offsetY",
+      "title": "Offset Y",
+      "kind": "slider",
+      "default": 0,
+      "min": -10,
+      "max": 80,
+      "step": 0.5
+    },
+    {
+      "key": "hideLandscape",
+      "title": "Hide in Landscape",
+      "kind": "switch",
+      "default": true
+    },
+    {
+      "key": "lang",
+      "title": "Language",
+      "kind": "choice",
+      "default": "Vietnamese",
+      "options": [
+        "Vietnamese",
+        "English"
+      ]
+    },
+    {
+      "kind": "note",
+      "title": "=== NICEAPERTURE (DYNAMIC ISLAND) ===\nChọn mẫu nhanh ở Template hoặc chỉnh tay Border Style / Left Badge / Right Badge / Bottom Code (hễ sửa tay sẽ tự ưu tiên giá trị bạn nhập).\nChuẩn Dynamic Island (14 Pro/15/16/17): Width=126, Height=37, Offset Y=0. Chỉnh Offset X/Y để ôm khít viên thuốc trên máy bạn."
+    },
+    {
+      "kind": "note",
+      "title": "=== MÃ ĐỊNH DẠNG (NICEBARX) ===\n(...) : khối định dạng riêng (text=, size=, color=, bgcolor=, bold=1, italic=1, weight=, y=, alpha=, kern=). Bỏ trống color= để tự động đen/trắng theo nền iOS.\nNgày giờ VN: HH/hh/mm/ss, a (SA/CH), {buoi}, E (T2..CN), EEE (Th 2..CN), EEEE (Thứ Hai..Chủ Nhật), dd/MM/MMM/MMMM/yy/yyyy.\nLịch Âm VN (UTC+7): {am}/{lunar} (24/11), {amfull} (24/11 ÂL), {ammung} (Mùng 1..10), {amngay}/{ld}, {amthang}/{lm}, {amnam}/{canchi} (Bính Ngọ).\nBiến: {bat} (85%), {batnum} (85), {chg} (⚡), {temp} (Mát/Ấm/Nóng/Rất nóng), {net}/{up}/{down} (khi chạy Stay without jinsb)."
+    }
+  ]
+}
