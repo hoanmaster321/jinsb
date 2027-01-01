@@ -1,11 +1,11 @@
-// NiceAperture - Dynamic Island glow border, rainbow/battery ring, and info pill for jinsb 2.0+.
+// NiceAperture 1.1.0 - Dynamic Island Banner-to-Island notifications, 3D shadows,
+// CoreAnimation spring animations, glow ring, and Vietnamese + Lunar info pill.
 // Compatible with both Script.m (in-app JS) and resident.js (Stay without jinsb).
 
 const PRESETS = {
   'Rainbow Ring': {
     borderStyle: 'Rainbow',
     borderWidth: 2,
-    glowRadius: 8,
     leftText: '',
     rightText: '',
     bottomText: '',
@@ -13,7 +13,6 @@ const PRESETS = {
   'Battery Ring': {
     borderStyle: 'Battery',
     borderWidth: 2,
-    glowRadius: 8,
     leftText: '',
     rightText: '(text={bat}{chg},size=10,bold=1)',
     bottomText: '',
@@ -21,7 +20,6 @@ const PRESETS = {
   'VIP Gold': {
     borderStyle: 'VIP Gold',
     borderWidth: 2,
-    glowRadius: 8,
     leftText: '(text="★ VIP",size=9.5,color=#FFD700,bold=1)',
     rightText: '(text={bat}{chg},size=9.5,color=#FFD700,bold=1)',
     bottomText: '',
@@ -29,7 +27,6 @@ const PRESETS = {
   'Lịch Âm Island': {
     borderStyle: 'Neon Cyan',
     borderWidth: 2,
-    glowRadius: 8,
     leftText: '(text={am},size=9.5,color=#FFD700,bold=1)',
     rightText: '(text={bat}{chg},size=9.5,color=#34C759,bold=1)',
     bottomText: '(text=E dd/MM · {amfull},size=9,bold=1)',
@@ -37,7 +34,6 @@ const PRESETS = {
   'Clock + Lunar': {
     borderStyle: 'Rainbow',
     borderWidth: 2,
-    glowRadius: 8,
     leftText: '',
     rightText: '',
     bottomText: '(text=HH:mm,size=11,bold=1)(text=" · ",size=9,alpha=0.7)(text=E dd/MM · {am},size=9.5)',
@@ -45,7 +41,6 @@ const PRESETS = {
   'Neon Cyber': {
     borderStyle: 'Pink Pulse',
     borderWidth: 2,
-    glowRadius: 10,
     leftText: '',
     rightText: '',
     bottomText: '(text=HH:mm:ss,size=10.5,color=#00E5FF,bold=1)(text=" · ",size=9)(text={bat}{chg},size=9.5,color=#FF2D55,bold=1)',
@@ -54,7 +49,6 @@ const PRESETS = {
     borderStyle: 'Solid',
     borderColor: 'auto',
     borderWidth: 1.5,
-    glowRadius: 4,
     leftText: '',
     rightText: '',
     bottomText: '',
@@ -135,21 +129,44 @@ const TOKEN_CACHE_MS = 10000;
 let isActive = true;
 let overlayWindow = null;
 let overlayVC = null;
+let pillShadowView = null;
 let pillView = null;
 let leftLabel = null;
 let rightLabel = null;
 let bottomLabel = null;
+
+// Island Capsule banner views (2-layer: outer 3D shadow + inner card/border/glow)
+let bannerShadowView = null;
+let bannerCard = null;
+let bannerIconView = null;
+let bannerIconFallback = null;
+let bannerTitleLabel = null;
+let bannerTimeLabel = null;
+let bannerBodyLabel = null;
+
+let bannerActive = false;
+let bannerCollapsing = false;
+let bannerToken = 0;
+let lastNotifPostedAt = 0;
+let nativeBannerShowing = false;
+let lastTestBanner = false;
+
 let adaptiveColor = null;
 let adaptiveColorKey = 'auto';
 let lastAdaptiveCheck = 0;
-let lastBorderColor = null; // Retain UIColor reference while CGColor is attached
-let lastBorderRGBAKey = '';
+let retainedBorderColor = null;
+let retainedShadowColor = null;
+let retainedBannerBorderColor = null;
+let retainedBannerShadowColor = null;
+let lastPillAppearanceKey = '';
+let lastBannerAppearanceKey = '';
 let lastLayoutKey = '';
 let lastTextKey = '';
 let lastSeenPreset = null;
 let lastSeenCustomSig = null;
 let preferManual = false;
 let sceneCheckAt = 0;
+let cachedSizes = { left: [0, 0], right: [0, 0], bottom: [0, 0] };
 
 let cachedTokenState = {
   at: 0,
@@ -243,7 +260,7 @@ function solarToLunarVN(date) {
   return { lunarDay, lunarMonth, lunarYear, lunarLeap, mStr, canChi };
 }
 
-// -------------------- Color & Font helpers --------------------
+// -------------------- Helpers --------------------
 
 function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
@@ -376,13 +393,49 @@ function readConfig() {
   const langPref = String(pref('lang') || 'Vietnamese').trim().toLowerCase();
   const lang = langPref === 'english' || langPref === 'en' ? 'en' : 'vi';
 
+  const bannerModeRaw = String(pref('bannerMode') || 'Island Capsule');
+  const bannerMode =
+    bannerModeRaw === 'Morph Native' || bannerModeRaw === 'Off'
+      ? bannerModeRaw
+      : 'Island Capsule';
+
+  const shadowModeRaw = String(pref('shadowMode') || '3D Dark + Glow');
+  const shadowMode =
+    shadowModeRaw === '3D Black Shadow' ||
+    shadowModeRaw === 'Neon Border Glow' ||
+    shadowModeRaw === 'Custom Color' ||
+    shadowModeRaw === 'Off'
+      ? shadowModeRaw
+      : '3D Dark + Glow';
+
+  const bannerAnimRaw = String(pref('bannerAnim') || 'Spring Bounce');
+  const bannerAnim =
+    bannerAnimRaw === 'Snappy Pop' ||
+    bannerAnimRaw === 'Smooth Ease' ||
+    bannerAnimRaw === 'Zoom Expand' ||
+    bannerAnimRaw === 'Off'
+      ? bannerAnimRaw
+      : 'Spring Bounce';
+
   return {
     presetName,
     lang,
+    bannerMode,
+    testBanner: Boolean(pref('testBanner')),
+    bannerAnim,
+    animSpeed: numPref('animSpeed', 0.45, 0.2, 1.0),
+    bannerWidth: numPref('bannerWidth', 340, 220, 380),
+    bannerHeight: numPref('bannerHeight', 74, 56, 110),
+    bannerRadius: numPref('bannerRadius', 32, 16, 44),
+    bannerDuration: numPref('bannerDuration', 4.5, 2, 10),
+    shadowMode,
+    shadowColor: String(pref('shadowColor') || '#000000'),
+    shadowOpacity: numPref('shadowOpacity', 0.75, 0, 1),
+    glowRadius: numPref('glowRadius', 14, 0, 30),
+    shadowOffsetY: numPref('shadowOffsetY', 8, -10, 24),
     borderStyle: p && p.borderStyle !== undefined ? p.borderStyle : rawBorderStyle,
     borderColor: p && p.borderColor !== undefined ? p.borderColor : rawBorderColor,
     borderWidth: p && p.borderWidth !== undefined && !preferManual ? p.borderWidth : numPref('borderWidth', 2.0, 0, 5),
-    glowRadius: p && p.glowRadius !== undefined && !preferManual ? p.glowRadius : numPref('glowRadius', 8, 0, 20),
     pillBgAlpha: numPref('pillBgAlpha', 0, 0, 1),
     leftText: p ? (p.leftText || '') : rawLeft,
     rightText: p ? (p.rightText || '') : rawRight,
@@ -416,10 +469,8 @@ function sampleTrafficIfAvailable(nowMs) {
       if (Array.isArray(cur) && cur.length >= 2) {
         if (netState.prev && netState.at > 0) {
           const dt = Math.max(0.5, (nowMs - netState.at) / 1000);
-          const down = Math.max(0, cur[0] - netState.prev[0]) / dt;
-          const up = Math.max(0, cur[1] - netState.prev[1]) / dt;
-          netState.down = formatRate(down);
-          netState.up = formatRate(up);
+          netState.down = formatRate(Math.max(0, cur[0] - netState.prev[0]) / dt);
+          netState.up = formatRate(Math.max(0, cur[1] - netState.prev[1]) / dt);
         }
         netState.prev = cur;
         netState.at = nowMs;
@@ -517,9 +568,7 @@ function resolveSystemToken(name, nowMs, date, lang) {
     if (k === 'down') return ns.down;
     return '↑' + ns.up + ' ↓' + ns.down;
   }
-
   if (k === 'ram' || k === 'mem') return '--';
-
   if (k === 'bat' || k === 'batnum' || k === 'chg') {
     refreshDeviceTokens(nowMs, true, false);
     return cachedTokenState[k] !== null && cachedTokenState[k] !== undefined ? cachedTokenState[k] : '--';
@@ -723,14 +772,12 @@ function parseCode(code, date, lang) {
   const nowMs = date.getTime();
   const segments = [];
   let plain = '';
-
   function flushPlain() {
     if (!plain) return;
     const text = renderPattern(plain, date, nowMs, useLang);
     if (text) segments.push({ text });
     plain = '';
   }
-
   for (let i = 0; i < src.length; i++) {
     if (src[i] === '(') {
       const close = findMatchingParen(src, i);
@@ -789,14 +836,12 @@ function buildAttributedString(cfg, segments, align) {
   return result;
 }
 
-// -------------------- Border Color Computation --------------------
+// -------------------- Border & 3D Shadow Styling --------------------
 
 function borderColorRGBA(cfg, nowMs) {
   switch (cfg.borderStyle) {
-    case 'Off':
-      return null;
-    case 'Rainbow':
-      return hslToRgba((nowMs / 25) % 360, 1.0, 0.56, 1.0);
+    case 'Off': return null;
+    case 'Rainbow': return hslToRgba((nowMs / 25) % 360, 1.0, 0.56, 1.0);
     case 'Battery': {
       refreshDeviceTokens(nowMs, true, false);
       const pct = cachedTokenState.batPct;
@@ -805,20 +850,187 @@ function borderColorRGBA(cfg, nowMs) {
       if (pct >= 20) return [1.0, 0.8, 0.0, 1.0];
       return [1.0, 0.231, 0.188, 1.0];
     }
-    case 'Neon Cyan':
-      return [0.0, 0.898, 1.0, 1.0];
-    case 'VIP Gold':
-      return [1.0, 0.843, 0.0, 1.0];
-    case 'Pink Pulse':
-      return [1.0, 0.176, 0.333, 0.65 + 0.35 * Math.sin(nowMs / 350)];
-    case 'Solid': {
-      const parsed = parseColor(cfg.borderColor);
-      if (parsed) return parsed;
-      return 'auto';
-    }
-    default:
-      return [0.0, 0.898, 1.0, 1.0];
+    case 'Neon Cyan': return [0.0, 0.898, 1.0, 1.0];
+    case 'VIP Gold': return [1.0, 0.843, 0.0, 1.0];
+    case 'Pink Pulse': return [1.0, 0.176, 0.333, 0.65 + 0.35 * Math.sin(nowMs / 350)];
+    case 'Solid': return parseColor(cfg.borderColor) || 'auto';
+    default: return [0.0, 0.898, 1.0, 1.0];
   }
+}
+
+function resolveBorderUIColor(cfg, nowMs) {
+  const UIColor = cls('UIColor');
+  const rgba = borderColorRGBA(cfg, nowMs);
+  if (!rgba) return { color: null, key: 'none' };
+  if (rgba === 'auto') {
+    return { color: adaptiveColor || UIColor.whiteColor(), key: 'auto:' + adaptiveColorKey };
+  }
+  return { color: makeColor(rgba), key: rgba.map(v => v.toFixed(3)).join(',') };
+}
+
+function resolveShadowUIColor(cfg, borderColor) {
+  const UIColor = cls('UIColor');
+  if (cfg.shadowMode === 'Off' || cfg.shadowOpacity <= 0.001) return { color: null, key: 'off' };
+  if (cfg.shadowMode === 'Neon Border Glow') {
+    return { color: borderColor || UIColor.blackColor(), key: 'neon' };
+  }
+  if (cfg.shadowMode === 'Custom Color') {
+    const parsed = parseColor(cfg.shadowColor);
+    const c = parsed ? makeColor(parsed) : UIColor.blackColor();
+    return { color: c, key: 'custom:' + (parsed ? parsed.join(',') : 'black') };
+  }
+  return { color: UIColor.blackColor(), key: 'black' };
+}
+
+// Applies 2-layer 3D depth shadow (outerLayer) + crisp border/neon glow (innerLayer).
+function applyTwoLayerStyle(outerLayer, innerLayer, cfg, nowMs, radius, isBanner) {
+  const UIColor = cls('UIColor');
+  if (!innerLayer) return null;
+
+  const br = resolveBorderUIColor(cfg, nowMs);
+  const sh = resolveShadowUIColor(cfg, br.color);
+  const key = [
+    br.key, sh.key, cfg.borderWidth, cfg.shadowMode,
+    cfg.shadowOpacity.toFixed(2), cfg.glowRadius, cfg.shadowOffsetY, radius,
+  ].join('|');
+
+  if (isBanner) {
+    if (key === lastBannerAppearanceKey) return { border: retainedBannerBorderColor, shadow: retainedBannerShadowColor };
+    lastBannerAppearanceKey = key;
+    retainedBannerBorderColor = br.color;
+    retainedBannerShadowColor = sh.color;
+  } else {
+    if (key === lastPillAppearanceKey) return { border: retainedBorderColor, shadow: retainedShadowColor };
+    lastPillAppearanceKey = key;
+    retainedBorderColor = br.color;
+    retainedShadowColor = sh.color;
+  }
+
+  innerLayer.setCornerRadius_(radius);
+  try { innerLayer.setCornerCurve_('continuous'); } catch (e) {}
+
+  if (br.color && cfg.borderWidth > 0) {
+    const bcg = br.color.CGColor();
+    innerLayer.setBorderWidth_(cfg.borderWidth);
+    innerLayer.setBorderColor_(bcg);
+    const hasGlow = cfg.shadowMode === '3D Dark + Glow' || cfg.shadowMode === 'Neon Border Glow';
+    if (hasGlow && cfg.glowRadius > 0) {
+      innerLayer.setShadowColor_(bcg);
+      innerLayer.setShadowOffset_([0, 0]);
+      innerLayer.setShadowRadius_(cfg.shadowMode === 'Neon Border Glow' ? cfg.glowRadius : Math.max(4, cfg.glowRadius * 0.65));
+      innerLayer.setShadowOpacity_(cfg.shadowMode === 'Neon Border Glow' ? cfg.shadowOpacity : Math.min(0.85, cfg.shadowOpacity * 0.8));
+    } else {
+      innerLayer.setShadowOpacity_(0);
+    }
+  } else {
+    innerLayer.setBorderWidth_(0);
+    innerLayer.setShadowOpacity_(0);
+  }
+
+  if (outerLayer) {
+    outerLayer.setMasksToBounds_(false);
+    const has3D = (cfg.shadowMode === '3D Dark + Glow' || cfg.shadowMode === '3D Black Shadow' || cfg.shadowMode === 'Custom Color') &&
+      sh.color && cfg.shadowOpacity > 0.001 && cfg.glowRadius > 0;
+    if (has3D) {
+      outerLayer.setShadowColor_(sh.color.CGColor());
+      outerLayer.setShadowOffset_([0, cfg.shadowOffsetY]);
+      outerLayer.setShadowRadius_(cfg.glowRadius);
+      outerLayer.setShadowOpacity_(cfg.shadowOpacity);
+    } else {
+      outerLayer.setShadowOpacity_(0);
+    }
+  }
+
+  if (!UIColor) return null;
+  return { border: br.color, shadow: sh.color };
+}
+
+// -------------------- CoreAnimation Spring Engine (120Hz, block-free) --------------------
+
+function makeAnim(keyPath, fromVal, toVal, cfg) {
+  if (cfg.bannerAnim === 'Off') return null;
+  const speed = cfg.animSpeed;
+  const CASpring = cls('CASpringAnimation');
+  const CABasic = cls('CABasicAnimation');
+  const CAMedia = cls('CAMediaTimingFunction');
+  let anim = null;
+
+  if (CASpring && (cfg.bannerAnim === 'Spring Bounce' || cfg.bannerAnim === 'Snappy Pop' || cfg.bannerAnim === 'Zoom Expand')) {
+    anim = CASpring.animationWithKeyPath_(keyPath);
+    if (cfg.bannerAnim === 'Spring Bounce') {
+      anim.setMass_(1.0);
+      anim.setStiffness_(240.0);
+      anim.setDamping_(16.0);
+      anim.setDuration_(speed * 1.35);
+    } else if (cfg.bannerAnim === 'Snappy Pop') {
+      anim.setMass_(0.85);
+      anim.setStiffness_(420.0);
+      anim.setDamping_(24.0);
+      anim.setDuration_(speed);
+    } else {
+      anim.setMass_(1.0);
+      anim.setStiffness_(300.0);
+      anim.setDamping_(20.0);
+      anim.setDuration_(speed * 1.15);
+    }
+  } else if (CABasic) {
+    anim = CABasic.animationWithKeyPath_(keyPath);
+    anim.setDuration_(speed);
+    if (CAMedia) {
+      try { anim.setTimingFunction_(CAMedia.functionWithName_('easeOut')); } catch (e) {}
+    }
+  }
+  if (!anim) return null;
+  anim.setFromValue_(fromVal);
+  anim.setToValue_(toVal);
+  anim.setFillMode_('both');
+  anim.setRemovedOnCompletion_(true);
+  return anim;
+}
+
+function animateExpandFromIsland(layer, pillW, pillH, pillCenterY, targetW, targetH, targetCenterY, targetRadius, cfg) {
+  if (!layer || cfg.bannerAnim === 'Off') return;
+  try {
+    const sx = cfg.bannerAnim === 'Zoom Expand' ? 0.25 : Math.max(0.2, pillW / Math.max(1, targetW));
+    const sy = cfg.bannerAnim === 'Zoom Expand' ? 0.25 : Math.max(0.2, pillH / Math.max(1, targetH));
+    const dy = pillCenterY - targetCenterY;
+
+    const specs = [
+      ['transform.scale.x', sx, 1.0],
+      ['transform.scale.y', sy, 1.0],
+      ['transform.translation.y', dy, 0.0],
+      ['cornerRadius', pillH / 2, targetRadius],
+      ['opacity', 0.25, 1.0],
+    ];
+    for (let i = 0; i < specs.length; i++) {
+      const a = makeAnim(specs[i][0], specs[i][1], specs[i][2], cfg);
+      if (a) layer.addAnimation_forKey_(a, 'na_exp_' + specs[i][0]);
+    }
+  } catch (e) {}
+}
+
+function animateCollapseToIsland(layer, pillW, pillH, pillCenterY, targetW, targetH, targetCenterY, targetRadius, cfg) {
+  if (!layer || cfg.bannerAnim === 'Off') return;
+  try {
+    const sx = Math.max(0.2, pillW / Math.max(1, targetW));
+    const sy = Math.max(0.2, pillH / Math.max(1, targetH));
+    const dy = pillCenterY - targetCenterY;
+    const collapseCfg = {
+      bannerAnim: cfg.bannerAnim === 'Zoom Expand' ? 'Zoom Expand' : 'Smooth Ease',
+      animSpeed: Math.max(0.18, cfg.animSpeed * 0.7),
+    };
+    const specs = [
+      ['transform.scale.x', 1.0, sx],
+      ['transform.scale.y', 1.0, sy],
+      ['transform.translation.y', 0.0, dy],
+      ['cornerRadius', targetRadius, pillH / 2],
+      ['opacity', 1.0, 0.0],
+    ];
+    for (let i = 0; i < specs.length; i++) {
+      const a = makeAnim(specs[i][0], specs[i][1], specs[i][2], collapseCfg);
+      if (a) layer.addAnimation_forKey_(a, 'na_col_' + specs[i][0]);
+    }
+  } catch (e) {}
 }
 
 // -------------------- Overlay UI --------------------
@@ -847,8 +1059,7 @@ function foregroundScene() {
 }
 
 function makeBadgeLabel(host) {
-  const UILabel = cls('UILabel');
-  const lbl = UILabel.alloc().init();
+  const lbl = cls('UILabel').alloc().init();
   lbl.setClipsToBounds_(false);
   lbl.setUserInteractionEnabled_(false);
   lbl.setHidden_(true);
@@ -862,8 +1073,11 @@ function ensureOverlay() {
   const UIWindow = cls('UIWindow');
   const UIViewController = cls('UIViewController');
   const UIView = cls('UIView');
+  const UILabel = cls('UILabel');
+  const UIImageView = cls('UIImageView');
   const UIColor = cls('UIColor');
-  if (!UIScreen || !UIWindow || !UIViewController || !UIView || !UIColor) return false;
+  const UIFont = cls('UIFont');
+  if (!UIScreen || !UIWindow || !UIViewController || !UIView || !UILabel || !UIColor || !UIFont) return false;
 
   const bounds = UIScreen.mainScreen().bounds();
   const scene = foregroundScene();
@@ -881,60 +1095,73 @@ function ensureOverlay() {
   host.setUserInteractionEnabled_(false);
   overlayWindow.setRootViewController_(overlayVC);
 
+  // Layer 1: Pill outer 3D shadow wrapper + inner border/glow view
+  pillShadowView = UIView.alloc().init();
+  pillShadowView.setUserInteractionEnabled_(false);
+  pillShadowView.setBackgroundColor_(UIColor.clearColor());
+  host.addSubview_(pillShadowView);
+
   pillView = UIView.alloc().init();
   pillView.setUserInteractionEnabled_(false);
   pillView.setBackgroundColor_(UIColor.clearColor());
-  host.addSubview_(pillView);
+  pillShadowView.addSubview_(pillView);
 
   leftLabel = makeBadgeLabel(host);
   rightLabel = makeBadgeLabel(host);
   bottomLabel = makeBadgeLabel(host);
 
+  // Layer 2: Expanded Dynamic Island Banner (outer 3D shadow + inner card)
+  bannerShadowView = UIView.alloc().init();
+  bannerShadowView.setUserInteractionEnabled_(false);
+  bannerShadowView.setBackgroundColor_(UIColor.clearColor());
+  bannerShadowView.setHidden_(true);
+  host.addSubview_(bannerShadowView);
+
+  bannerCard = UIView.alloc().init();
+  bannerCard.setUserInteractionEnabled_(false);
+  bannerCard.setBackgroundColor_(UIColor.colorWithRed_green_blue_alpha_(0.05, 0.05, 0.07, 0.96));
+  bannerShadowView.addSubview_(bannerCard);
+
+  if (UIImageView) {
+    bannerIconView = UIImageView.alloc().init();
+    bannerIconView.setClipsToBounds_(true);
+    bannerIconView.setContentMode_(2); // UIViewContentModeScaleAspectFill
+    bannerIconView.layer().setCornerRadius_(10);
+    bannerIconView.setHidden_(true);
+    bannerCard.addSubview_(bannerIconView);
+  }
+
+  bannerIconFallback = UILabel.alloc().init();
+  bannerIconFallback.setTextAlignment_(1);
+  bannerIconFallback.setClipsToBounds_(true);
+  bannerIconFallback.setBackgroundColor_(UIColor.colorWithRed_green_blue_alpha_(0.0, 0.58, 1.0, 1.0));
+  bannerIconFallback.setTextColor_(UIColor.whiteColor());
+  bannerIconFallback.setFont_(UIFont.systemFontOfSize_weight_(17, WEIGHT_MAP.bold));
+  bannerIconFallback.layer().setCornerRadius_(19);
+  bannerCard.addSubview_(bannerIconFallback);
+
+  bannerTitleLabel = UILabel.alloc().init();
+  bannerTitleLabel.setTextColor_(UIColor.whiteColor());
+  bannerTitleLabel.setFont_(UIFont.systemFontOfSize_weight_(13, WEIGHT_MAP.semibold));
+  bannerTitleLabel.setNumberOfLines_(1);
+  bannerCard.addSubview_(bannerTitleLabel);
+
+  bannerTimeLabel = UILabel.alloc().init();
+  bannerTimeLabel.setTextColor_(UIColor.colorWithRed_green_blue_alpha_(1, 1, 1, 0.58));
+  bannerTimeLabel.setFont_(UIFont.systemFontOfSize_weight_(10, WEIGHT_MAP.medium));
+  bannerTimeLabel.setTextAlignment_(2);
+  bannerTimeLabel.setNumberOfLines_(1);
+  bannerCard.addSubview_(bannerTimeLabel);
+
+  bannerBodyLabel = UILabel.alloc().init();
+  bannerBodyLabel.setTextColor_(UIColor.colorWithRed_green_blue_alpha_(1, 1, 1, 0.85));
+  bannerBodyLabel.setFont_(UIFont.systemFontOfSize_weight_(11.5, WEIGHT_MAP.regular));
+  bannerBodyLabel.setNumberOfLines_(2);
+  bannerCard.addSubview_(bannerBodyLabel);
+
   overlayWindow.setHidden_(false);
   whenGone(overlayWindow, 'setHidden:', 1);
   return true;
-}
-
-function updatePillAppearance(cfg, nowMs) {
-  if (!pillView) return;
-  const UIColor = cls('UIColor');
-  const layer = pillView.layer();
-  if (!layer) return;
-
-  const rgba = borderColorRGBA(cfg, nowMs);
-  const bgAlpha = cfg.pillBgAlpha;
-  pillView.setBackgroundColor_(bgAlpha > 0.001 ? UIColor.colorWithRed_green_blue_alpha_(0, 0, 0, bgAlpha) : UIColor.clearColor());
-
-  if (!rgba || cfg.borderWidth <= 0) {
-    if (lastBorderRGBAKey !== 'off') {
-      lastBorderRGBAKey = 'off';
-      layer.setBorderWidth_(0);
-      layer.setShadowOpacity_(0);
-    }
-    return;
-  }
-
-  let uiColor;
-  let rgbaKey;
-  if (rgba === 'auto') {
-    uiColor = adaptiveColor || UIColor.whiteColor();
-    rgbaKey = 'auto:' + adaptiveColorKey + ':' + cfg.borderWidth + ':' + cfg.glowRadius;
-  } else {
-    uiColor = makeColor(rgba);
-    rgbaKey = rgba.map(v => v.toFixed(3)).join(',') + ':' + cfg.borderWidth + ':' + cfg.glowRadius;
-  }
-  if (rgbaKey === lastBorderRGBAKey) return;
-  lastBorderRGBAKey = rgbaKey;
-
-  lastBorderColor = uiColor;
-  const cg = uiColor.CGColor();
-  layer.setBorderWidth_(cfg.borderWidth);
-  layer.setBorderColor_(cg);
-  layer.setShadowColor_(cg);
-  layer.setShadowRadius_(cfg.glowRadius);
-  layer.setShadowOpacity_(cfg.glowRadius > 0 ? 0.9 : 0);
-  layer.setShadowOffset_([0, 0]);
-  layer.setMasksToBounds_(false);
 }
 
 function hostBounds() {
@@ -950,24 +1177,211 @@ function hostBounds() {
   }
 }
 
+function layoutBannerCard(cfg, hostW) {
+  if (!bannerShadowView || !bannerCard) return;
+  const bw = Math.min(cfg.bannerWidth, hostW - 16);
+  const bh = cfg.bannerHeight;
+  const bx = (hostW - bw) / 2 + cfg.offsetX;
+  const by = 10 + cfg.offsetY;
+
+  bannerShadowView.setFrame_([bx, by, bw, bh]);
+  bannerCard.setFrame_([0, 0, bw, bh]);
+
+  const iconSize = 38;
+  const iconX = 16;
+  const iconY = (bh - iconSize) / 2;
+  if (bannerIconView) bannerIconView.setFrame_([iconX, iconY, iconSize, iconSize]);
+  if (bannerIconFallback) bannerIconFallback.setFrame_([iconX, iconY, iconSize, iconSize]);
+
+  const textX = iconX + iconSize + 12;
+  const timeW = 42;
+  const titleW = Math.max(60, bw - textX - timeW - 18);
+  const topY = Math.max(10, (bh - 42) / 2);
+
+  bannerTitleLabel.setFrame_([textX, topY, titleW, 18]);
+  bannerTimeLabel.setFrame_([bw - timeW - 16, topY + 2, timeW, 14]);
+  bannerBodyLabel.setFrame_([textX, topY + 19, Math.max(60, bw - textX - 18), Math.max(20, bh - topY - 26)]);
+}
+
+function setIdlePillVisible(visible) {
+  if (pillShadowView) pillShadowView.setHidden_(!visible);
+  if (!visible) {
+    if (leftLabel) leftLabel.setHidden_(true);
+    if (rightLabel) rightLabel.setHidden_(true);
+    if (bottomLabel) bottomLabel.setHidden_(true);
+  }
+}
+
+// -------------------- Banner to Island Logic --------------------
+
+function extractNotification(req) {
+  if (!req) return null;
+  try {
+    const content = req.content();
+    if (!content) return null;
+    let header = '', title = '', subtitle = '', message = '', iconImg = null;
+    try { header = String(content.header() || ''); } catch (e) {}
+    try { title = String(content.title() || ''); } catch (e) {}
+    try { subtitle = String(content.subtitle() || ''); } catch (e) {}
+    try { message = String(content.message() || ''); } catch (e) {}
+    try {
+      const icons = content.icons();
+      const arr = Array.isArray(icons) ? icons : (icons && icons.count && icons.count() > 0 ? [icons.firstObject()] : []);
+      if (arr.length && arr[0]) iconImg = arr[0];
+    } catch (e) {}
+    if (!iconImg) {
+      try { const ic = content.icon(); if (ic) iconImg = ic; } catch (e) {}
+    }
+
+    const displayTitle = title || header || 'Thông báo';
+    const bodyParts = [];
+    if (subtitle) bodyParts.push(subtitle);
+    if (message) bodyParts.push(message);
+    const displayBody = bodyParts.join(' · ') || header || '';
+    if (!displayTitle && !displayBody) return null;
+    return { appName: header || displayTitle, title: displayTitle, body: displayBody, iconImg };
+  } catch (e) {
+    return null;
+  }
+}
+
+function hideIslandBanner(immediate) {
+  if (!bannerShadowView || !bannerCard) return;
+  const myToken = ++bannerToken;
+  const cfg = readConfig();
+  const [hostW] = hostBounds();
+
+  if (immediate || cfg.bannerAnim === 'Off' || !bannerActive) {
+    bannerActive = false;
+    bannerCollapsing = false;
+    bannerShadowView.setHidden_(true);
+    setIdlePillVisible(isActive && !nativeBannerShowing);
+    return;
+  }
+
+  bannerCollapsing = true;
+  const pillCenterY = 11 + cfg.offsetY + cfg.height / 2;
+  const bw = Math.min(cfg.bannerWidth, hostW - 16);
+  const bh = cfg.bannerHeight;
+  const targetCenterY = 10 + cfg.offsetY + bh / 2;
+  animateCollapseToIsland(bannerShadowView.layer(), cfg.width, cfg.height, pillCenterY, bw, bh, targetCenterY, cfg.bannerRadius, cfg);
+  animateCollapseToIsland(bannerCard.layer(), cfg.width, cfg.height, pillCenterY, bw, bh, targetCenterY, cfg.bannerRadius, cfg);
+
+  const delay = Math.max(0.18, cfg.animSpeed * 0.7);
+  after(delay, () => {
+    if (myToken !== bannerToken) return;
+    bannerActive = false;
+    bannerCollapsing = false;
+    bannerShadowView.setHidden_(true);
+    setIdlePillVisible(isActive && !nativeBannerShowing);
+    lastTextKey = '';
+    if (isActive) tick(true);
+  });
+}
+
+function showIslandBanner(info) {
+  if (!isActive || !info) return;
+  if (!ensureOverlay()) return;
+  const cfg = readConfig();
+  if (cfg.bannerMode === 'Off') return;
+
+  const [hostW, hostH] = hostBounds();
+  if (cfg.hideLandscape && hostW > hostH) return;
+
+  const myToken = ++bannerToken;
+  bannerActive = true;
+  bannerCollapsing = false;
+  lastBannerAppearanceKey = '';
+
+  setIdlePillVisible(false);
+  layoutBannerCard(cfg, hostW);
+  applyTwoLayerStyle(bannerShadowView.layer(), bannerCard.layer(), cfg, Date.now(), cfg.bannerRadius, true);
+
+  const now = new Date();
+  bannerTitleLabel.setText_(String(info.title || info.appName || 'Thông báo'));
+  bannerTimeLabel.setText_(pad2(now.getHours()) + ':' + pad2(now.getMinutes()));
+  bannerBodyLabel.setText_(String(info.body || ''));
+
+  if (info.iconImg && bannerIconView) {
+    try {
+      bannerIconView.setImage_(info.iconImg);
+      bannerIconView.setHidden_(false);
+      if (bannerIconFallback) bannerIconFallback.setHidden_(true);
+    } catch (e) {
+      bannerIconView.setHidden_(true);
+      if (bannerIconFallback) {
+        bannerIconFallback.setText_(String(info.appName || info.title || 'N').trim().charAt(0).toUpperCase() || 'N');
+        bannerIconFallback.setHidden_(false);
+      }
+    }
+  } else {
+    if (bannerIconView) bannerIconView.setHidden_(true);
+    if (bannerIconFallback) {
+      bannerIconFallback.setText_(String(info.appName || info.title || 'N').trim().charAt(0).toUpperCase() || 'N');
+      bannerIconFallback.setHidden_(false);
+    }
+  }
+
+  overlayWindow.setHidden_(false);
+  bannerShadowView.setHidden_(false);
+
+  const pillCenterY = 11 + cfg.offsetY + cfg.height / 2;
+  const bw = Math.min(cfg.bannerWidth, hostW - 16);
+  const bh = cfg.bannerHeight;
+  const targetCenterY = 10 + cfg.offsetY + bh / 2;
+  animateExpandFromIsland(bannerShadowView.layer(), cfg.width, cfg.height, pillCenterY, bw, bh, targetCenterY, cfg.bannerRadius, cfg);
+  animateExpandFromIsland(bannerCard.layer(), cfg.width, cfg.height, pillCenterY, bw, bh, targetCenterY, cfg.bannerRadius, cfg);
+
+  after(cfg.bannerDuration, () => {
+    if (myToken !== bannerToken) return;
+    hideIslandBanner(false);
+  });
+}
+
+function triggerTestBanner() {
+  showIslandBanner({
+    appName: 'NiceAperture',
+    title: 'NiceAperture · Dynamic Island',
+    body: 'Thông báo bung từ Đảo với hiệu ứng 3D Shadow & Spring!',
+    iconImg: null,
+  });
+}
+
+function morphNativeBannerView(vc, expanding) {
+  try {
+    const view = vc.view();
+    if (!view) return;
+    const cfg = readConfig();
+    const layer = view.layer();
+    if (!layer) return;
+
+    if (expanding) {
+      nativeBannerShowing = true;
+      setIdlePillVisible(false);
+      const b = view.bounds();
+      const targetW = Number(b[2]) || cfg.bannerWidth;
+      const targetH = Number(b[3]) || cfg.bannerHeight;
+      const nowMs = Date.now();
+      lastBannerAppearanceKey = '';
+      applyTwoLayerStyle(layer, layer, cfg, nowMs, cfg.bannerRadius, true);
+      animateExpandFromIsland(layer, cfg.width, cfg.height, 11 + cfg.offsetY + cfg.height / 2, targetW, targetH, 10 + cfg.offsetY + targetH / 2, cfg.bannerRadius, cfg);
+    } else {
+      nativeBannerShowing = false;
+      if (!bannerActive) setIdlePillVisible(isActive);
+    }
+  } catch (e) {}
+}
+
+// -------------------- Idle Pill Layout & Loop --------------------
+
 function updateBadge(label, cfg, text, align, now) {
   if (!label) return [0, 0];
-  if (!text) {
-    label.setHidden_(true);
-    return [0, 0];
-  }
+  if (!text) { label.setHidden_(true); return [0, 0]; }
   const segs = parseCode(text, now, cfg.lang);
-  if (!segs.length) {
-    label.setHidden_(true);
-    return [0, 0];
-  }
+  if (!segs.length) { label.setHidden_(true); return [0, 0]; }
   const attr = buildAttributedString(cfg, segs, align);
-  if (!attr) {
-    label.setHidden_(true);
-    return [0, 0];
-  }
-  const UIColor = cls('UIColor');
-  label.setTextColor_(adaptiveColor || UIColor.whiteColor());
+  if (!attr) { label.setHidden_(true); return [0, 0]; }
+  label.setTextColor_(adaptiveColor || cls('UIColor').whiteColor());
   label.setNumberOfLines_(countLines(segs));
   label.setTextAlignment_(align);
   label.setAttributedText_(attr);
@@ -976,28 +1390,22 @@ function updateBadge(label, cfg, text, align, now) {
   return [Math.ceil(Number(fit[0]) || 0) + 4, Math.ceil(Number(fit[1]) || 0) + 2];
 }
 
-function layoutOverlay(cfg, hostW, hostH, leftSize, rightSize, bottomSize) {
+function layoutIdlePill(cfg, hostW, leftSize, rightSize, bottomSize) {
   const pillW = cfg.width;
   const pillH = cfg.height;
   const pillX = (hostW - pillW) / 2 + cfg.offsetX;
   const pillY = 11 + cfg.offsetY;
 
-  pillView.setFrame_([pillX, pillY, pillW, pillH]);
-  const layer = pillView.layer();
-  if (layer) {
-    layer.setCornerRadius_(pillH / 2);
-    try { layer.setCornerCurve_('continuous'); } catch (e) {}
-  }
+  pillShadowView.setFrame_([pillX, pillY, pillW, pillH]);
+  pillView.setFrame_([0, 0, pillW, pillH]);
 
-  if (leftSize[0] > 0) {
-    leftLabel.setFrame_([pillX - leftSize[0] - 6, pillY + (pillH - leftSize[1]) / 2, leftSize[0], leftSize[1]]);
-  }
-  if (rightSize[0] > 0) {
-    rightLabel.setFrame_([pillX + pillW + 6, pillY + (pillH - rightSize[1]) / 2, rightSize[0], rightSize[1]]);
-  }
-  if (bottomSize[0] > 0) {
-    bottomLabel.setFrame_([(hostW - bottomSize[0]) / 2 + cfg.offsetX, pillY + pillH + 3, bottomSize[0], bottomSize[1]]);
-  }
+  const bgAlpha = cfg.pillBgAlpha;
+  const UIColor = cls('UIColor');
+  pillView.setBackgroundColor_(bgAlpha > 0.001 ? UIColor.colorWithRed_green_blue_alpha_(0, 0, 0, bgAlpha) : UIColor.clearColor());
+
+  if (leftSize[0] > 0) leftLabel.setFrame_([pillX - leftSize[0] - 6, pillY + (pillH - leftSize[1]) / 2, leftSize[0], leftSize[1]]);
+  if (rightSize[0] > 0) rightLabel.setFrame_([pillX + pillW + 6, pillY + (pillH - rightSize[1]) / 2, rightSize[0], rightSize[1]]);
+  if (bottomSize[0] > 0) bottomLabel.setFrame_([(hostW - bottomSize[0]) / 2 + cfg.offsetX, pillY + pillH + 3, bottomSize[0], bottomSize[1]]);
 }
 
 function keepSceneAlive(nowMs) {
@@ -1016,18 +1424,12 @@ function keepSceneAlive(nowMs) {
   } catch (e) {}
 }
 
-let cachedSizes = { left: [0, 0], right: [0, 0], bottom: [0, 0] };
-
 function textRenderKey(cfg, now) {
   const nowMs = now.getTime();
   const l = cfg.leftText ? parseCode(cfg.leftText, now, cfg.lang).map(s => s.text).join('') : '';
   const r = cfg.rightText ? parseCode(cfg.rightText, now, cfg.lang).map(s => s.text).join('') : '';
   const b = cfg.bottomText ? parseCode(cfg.bottomText, now, cfg.lang).map(s => s.text).join('') : '';
-  return [
-    cfg.lang, cfg.fontSize, adaptiveColorKey,
-    cfg.leftText, cfg.rightText, cfg.bottomText,
-    l, r, b,
-  ].join('\x1f') + '|' + Math.floor(nowMs / 1000);
+  return [cfg.lang, cfg.fontSize, adaptiveColorKey, cfg.leftText, cfg.rightText, cfg.bottomText, l, r, b].join('\x1f') + '|' + Math.floor(nowMs / 1000);
 }
 
 function tick(force) {
@@ -1045,11 +1447,16 @@ function tick(force) {
   }
 
   keepSceneAlive(nowMs);
-  if (isActive) {
-    try { overlayWindow.setHidden_(false); } catch (e) {}
-  }
+  try { overlayWindow.setHidden_(false); } catch (e) {}
 
-  updatePillAppearance(cfg, nowMs);
+  if (bannerActive) {
+    applyTwoLayerStyle(bannerShadowView.layer(), bannerCard.layer(), cfg, nowMs, cfg.bannerRadius, true);
+    return;
+  }
+  if (nativeBannerShowing) return;
+
+  pillShadowView.setHidden_(false);
+  applyTwoLayerStyle(pillShadowView.layer(), pillView.layer(), cfg, nowMs, cfg.height / 2, false);
 
   const tk = textRenderKey(cfg, now);
   const textChanged = force || tk !== lastTextKey;
@@ -1061,16 +1468,16 @@ function tick(force) {
   }
 
   const lk = [
-    hostW, hostH, cfg.width, cfg.height, cfg.offsetX, cfg.offsetY,
+    hostW, hostH, cfg.width, cfg.height, cfg.offsetX, cfg.offsetY, cfg.pillBgAlpha,
     cachedSizes.left.join(','), cachedSizes.right.join(','), cachedSizes.bottom.join(','),
   ].join('|');
   if (force || textChanged || lk !== lastLayoutKey) {
     lastLayoutKey = lk;
-    layoutOverlay(cfg, hostW, hostH, cachedSizes.left, cachedSizes.right, cachedSizes.bottom);
+    layoutIdlePill(cfg, hostW, cachedSizes.left, cachedSizes.right, cachedSizes.bottom);
   }
 }
 
-// -------------------- Adaptive Dark/Light Color Hook --------------------
+// -------------------- Hooks --------------------
 
 function extractStyleColor(attributes) {
   if (!attributes) return null;
@@ -1079,48 +1486,121 @@ function extractStyleColor(attributes) {
   return null;
 }
 
-hook('STUIStatusBarStringView', 'applyStyleAttributes:', (self, orig, arg1) => {
-  orig();
-  if (!arg1) return;
-  const nowMs = Date.now();
-  if (nowMs - lastAdaptiveCheck < 200) return;
-  lastAdaptiveCheck = nowMs;
-  const c = extractStyleColor(arg1);
-  if (!c) return;
-  const desc = String(c);
-  if (desc === adaptiveColorKey) return;
-  adaptiveColor = c;
-  adaptiveColorKey = desc;
-  const UIColor = cls('UIColor');
-  if (leftLabel) try { leftLabel.setTextColor_(c); } catch (e) {}
-  if (rightLabel) try { rightLabel.setTextColor_(c); } catch (e) {}
-  if (bottomLabel) try { bottomLabel.setTextColor_(c); } catch (e) {}
-  lastBorderRGBAKey = '';
-  if (UIColor && isActive) tick(true);
-});
+if (cls('STUIStatusBarStringView')) {
+  hook('STUIStatusBarStringView', 'applyStyleAttributes:', (self, orig, arg1) => {
+    orig();
+    if (!arg1) return;
+    const nowMs = Date.now();
+    if (nowMs - lastAdaptiveCheck < 200) return;
+    lastAdaptiveCheck = nowMs;
+    const c = extractStyleColor(arg1);
+    if (!c) return;
+    const desc = String(c);
+    if (desc === adaptiveColorKey) return;
+    adaptiveColor = c;
+    adaptiveColorKey = desc;
+    if (leftLabel) try { leftLabel.setTextColor_(c); } catch (e) {}
+    if (rightLabel) try { rightLabel.setTextColor_(c); } catch (e) {}
+    if (bottomLabel) try { bottomLabel.setTextColor_(c); } catch (e) {}
+    lastPillAppearanceKey = '';
+    if (isActive) tick(true);
+  });
+}
+
+// Notification destination hook (fires right as a banner notification is posted)
+if (cls('SBNotificationBannerDestination')) {
+  hook('SBNotificationBannerDestination', 'postNotificationRequest:', (self, orig, req) => {
+    orig();
+    if (!isActive) return;
+    const cfg = readConfig();
+    if (cfg.bannerMode === 'Island Capsule') {
+      const info = extractNotification(req);
+      if (info) {
+        lastNotifPostedAt = Date.now();
+        showIslandBanner(info);
+      }
+    }
+  });
+}
+
+// ShortLook banner view controller hooks (hide native box in Island Capsule mode, or morph in Morph Native mode)
+if (cls('NCNotificationShortLookViewController')) {
+  hook('NCNotificationShortLookViewController', 'viewWillAppear:', (self, orig, animated) => {
+    orig();
+    if (!isActive) return;
+    const cfg = readConfig();
+    if (cfg.bannerMode === 'Island Capsule') {
+      try {
+        const v = self.view();
+        if (v) { v.setAlpha_(0); v.setHidden_(true); }
+      } catch (e) {}
+      if (Date.now() - lastNotifPostedAt > 900) {
+        let req = null;
+        try { req = self.notificationRequest(); } catch (e) {}
+        const info = extractNotification(req);
+        if (info) showIslandBanner(info);
+      }
+    } else if (cfg.bannerMode === 'Morph Native') {
+      morphNativeBannerView(self, true);
+    }
+  });
+
+  hook('NCNotificationShortLookViewController', 'viewWillDisappear:', (self, orig, animated) => {
+    orig();
+    if (!isActive) return;
+    const cfg = readConfig();
+    if (cfg.bannerMode === 'Morph Native') {
+      morphNativeBannerView(self, false);
+    }
+  });
+}
 
 // -------------------- Lifecycle --------------------
 
 onPrefs(() => {
-  lastBorderRGBAKey = '';
+  const cfg = readConfig();
+  const shouldTest = cfg.testBanner && !lastTestBanner;
+  lastTestBanner = cfg.testBanner;
+
+  lastPillAppearanceKey = '';
+  lastBannerAppearanceKey = '';
   lastTextKey = '';
   lastLayoutKey = '';
-  if (isActive) tick(true);
+  if (!isActive) return;
+
+  if (shouldTest) {
+    triggerTestBanner();
+    return;
+  }
+  if (cfg.bannerMode === 'Off' && bannerActive) {
+    hideIslandBanner(true);
+  }
+  tick(true);
 });
 
 onSwitch(on => {
   isActive = Boolean(on);
   if (!isActive) {
+    ++bannerToken;
+    bannerActive = false;
+    bannerCollapsing = false;
+    nativeBannerShowing = false;
+    if (bannerShadowView) try { bannerShadowView.setHidden_(true); } catch (e) {}
+    if (pillShadowView) try { pillShadowView.setHidden_(true); } catch (e) {}
     if (overlayWindow) try { overlayWindow.setHidden_(true); } catch (e) {}
     return;
   }
-  lastBorderRGBAKey = '';
+  lastPillAppearanceKey = '';
+  lastBannerAppearanceKey = '';
   lastTextKey = '';
   lastLayoutKey = '';
   tick(true);
 });
 
-after(0.6, () => { if (isActive) tick(true); });
+after(0.6, () => {
+  lastTestBanner = Boolean(pref('testBanner'));
+  if (isActive) tick(true);
+});
 every(0.25, () => tick(false));
 
 if (typeof module !== 'undefined' && module.exports) {
@@ -1131,6 +1611,9 @@ if (typeof module !== 'undefined' && module.exports) {
     borderColorRGBA,
     solarToLunarVN,
     readConfig,
+    showIslandBanner,
+    hideIslandBanner,
+    triggerTestBanner,
     tick,
   };
 }

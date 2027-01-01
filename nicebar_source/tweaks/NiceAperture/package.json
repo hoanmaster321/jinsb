@@ -1,11 +1,132 @@
 {
   "id": "com.hoanmaster321.niceaperture",
   "name": "NiceAperture",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "hoanmaster321",
   "section": "Dynamic Island",
-  "description": "Dynamic Island glow border, rainbow/battery ring, and customizable Vietnamese + Lunar info pill.",
+  "description": "Dynamic Island Banner-to-Island notifications, 3D shadow effects, spring animations, glow ring, and Vietnamese + Lunar info pill.",
   "prefs": [
+    {
+      "key": "bannerMode",
+      "title": "Banner to Island",
+      "kind": "choice",
+      "default": "Island Capsule",
+      "options": [
+        "Island Capsule",
+        "Morph Native",
+        "Off"
+      ]
+    },
+    {
+      "key": "testBanner",
+      "title": "Test Island Banner",
+      "kind": "switch",
+      "default": false
+    },
+    {
+      "key": "bannerAnim",
+      "title": "Expand Animation",
+      "kind": "choice",
+      "default": "Spring Bounce",
+      "options": [
+        "Spring Bounce",
+        "Snappy Pop",
+        "Smooth Ease",
+        "Zoom Expand",
+        "Off"
+      ]
+    },
+    {
+      "key": "animSpeed",
+      "title": "Animation Speed (s)",
+      "kind": "slider",
+      "default": 0.45,
+      "min": 0.2,
+      "max": 1.0,
+      "step": 0.05
+    },
+    {
+      "key": "bannerWidth",
+      "title": "Banner Width",
+      "kind": "slider",
+      "default": 340,
+      "min": 220,
+      "max": 380,
+      "step": 2
+    },
+    {
+      "key": "bannerHeight",
+      "title": "Banner Height",
+      "kind": "slider",
+      "default": 74,
+      "min": 56,
+      "max": 110,
+      "step": 2
+    },
+    {
+      "key": "bannerRadius",
+      "title": "Banner Corner Radius",
+      "kind": "slider",
+      "default": 32,
+      "min": 16,
+      "max": 44,
+      "step": 1
+    },
+    {
+      "key": "bannerDuration",
+      "title": "Banner Duration (s)",
+      "kind": "slider",
+      "default": 4.5,
+      "min": 2,
+      "max": 10,
+      "step": 0.5
+    },
+    {
+      "key": "shadowMode",
+      "title": "3D Shadow Mode",
+      "kind": "choice",
+      "default": "3D Dark + Glow",
+      "options": [
+        "3D Dark + Glow",
+        "3D Black Shadow",
+        "Neon Border Glow",
+        "Custom Color",
+        "Off"
+      ]
+    },
+    {
+      "key": "shadowColor",
+      "title": "Shadow Color",
+      "kind": "text",
+      "default": "#000000"
+    },
+    {
+      "key": "shadowOpacity",
+      "title": "Shadow Opacity",
+      "kind": "slider",
+      "default": 0.75,
+      "min": 0,
+      "max": 1,
+      "step": 0.05
+    },
+    {
+      "key": "glowRadius",
+      "title": "Shadow / Glow Radius",
+      "kind": "slider",
+      "default": 14,
+      "min": 0,
+      "max": 30,
+      "step": 1
+    },
+    {
+      "key": "shadowOffsetY",
+      "title": "3D Shadow Depth (Y)",
+      "kind": "slider",
+      "default": 8,
+      "min": -10,
+      "max": 24,
+      "step": 1
+    },
     {
       "key": "preset",
       "title": "Template",
@@ -51,15 +172,6 @@
       "min": 0,
       "max": 5,
       "step": 0.5
-    },
-    {
-      "key": "glowRadius",
-      "title": "Glow Radius",
-      "kind": "slider",
-      "default": 8,
-      "min": 0,
-      "max": 20,
-      "step": 1
     },
     {
       "key": "pillBgAlpha",
@@ -152,11 +264,15 @@
     },
     {
       "kind": "note",
-      "title": "=== NICEAPERTURE (DYNAMIC ISLAND) ===\nChọn mẫu nhanh ở Template hoặc chỉnh tay Border Style / Left Badge / Right Badge / Bottom Code (hễ sửa tay sẽ tự ưu tiên giá trị bạn nhập).\nChuẩn Dynamic Island (14 Pro/15/16/17): Width=126, Height=37, Offset Y=0. Chỉnh Offset X/Y để ôm khít viên thuốc trên máy bạn."
+      "title": "=== BANNER TO ISLAND (BIẾN THÔNG BÁO THÀNH ĐẢO) ===\n• Island Capsule: Ẩn khung thông báo chữ nhật rời, bung trực tiếp viên thuốc thành thẻ Dynamic Island bo tròn kèm icon app & hiệu ứng 3D.\n• Morph Native: Biến trực tiếp biểu ngữ thông báo gốc của iOS ôm sát Đảo (giữ nguyên chạm mở / vuốt / trả lời nhanh).\n• Gạt Test Island Banner (Tắt → Bật) để xem thử hiệu ứng bung & đổ bóng 3D ngay lập tức."
     },
     {
       "kind": "note",
-      "title": "=== MÃ ĐỊNH DẠNG (NICEBARX) ===\n(...) : khối định dạng riêng (text=, size=, color=, bgcolor=, bold=1, italic=1, weight=, y=, alpha=, kern=). Bỏ trống color= để tự động đen/trắng theo nền iOS.\nNgày giờ VN: HH/hh/mm/ss, a (SA/CH), {buoi}, E (T2..CN), EEE (Th 2..CN), EEEE (Thứ Hai..Chủ Nhật), dd/MM/MMM/MMMM/yy/yyyy.\nLịch Âm VN (UTC+7): {am}/{lunar} (24/11), {amfull} (24/11 ÂL), {ammung} (Mùng 1..10), {amngay}/{ld}, {amthang}/{lm}, {amnam}/{canchi} (Bính Ngọ).\nBiến: {bat} (85%), {batnum} (85), {chg} (⚡), {temp} (Mát/Ấm/Nóng/Rất nóng), {net}/{up}/{down} (khi chạy Stay without jinsb)."
+      "title": "=== HIỆU ỨNG ĐỔ BÓNG 3D & HOẠT ẢNH ===\n• 3D Shadow Mode: 3D Dark + Glow (bóng 3D đen dưới đáy + hào quang viền), 3D Black Shadow (chỉ bóng đen sâu), Neon Border Glow (hào quang theo màu viền), Custom Color (tự chọn Shadow Color), Off.\n• Shadow Opacity (0–1): độ mờ bóng | Shadow/Glow Radius (0–30): độ tỏa | 3D Shadow Depth Y (-10..24): độ nổi 3D.\n• Expand Animation: Spring Bounce (nảy mượt), Snappy Pop (bật nhanh), Smooth Ease (êm), Zoom Expand (phóng từ tâm), Off."
+    },
+    {
+      "kind": "note",
+      "title": "=== KÍCH THƯỚC & MÃ ĐỊNH DẠNG (NICEBARX + LỊCH ÂM VN) ===\n• Chuẩn Dynamic Island (14 Pro/15/16/17): Width=126, Height=37, Offset Y=0.\n• Mã ngày giờ VN: HH/hh/mm/ss, a (SA/CH), {buoi}, E (T2..CN), EEE (Th 2..CN), EEEE (Thứ Hai..Chủ Nhật), dd/MM/MMM/MMMM/yy/yyyy.\n• Lịch Âm VN (UTC+7): {am}/{lunar} (24/11), {amfull} (24/11 ÂL), {ammung} (Mùng 1..10), {amngay}/{ld}, {amthang}/{lm}, {amnam}/{canchi} (Bính Ngọ).\n• Biến: {bat} (85%), {batnum} (85), {chg} (⚡), {temp} (Mát/Ấm/Nóng/Rất nóng), {net}/{up}/{down} (khi chạy Stay without jinsb)."
     }
   ]
 }

@@ -5,12 +5,12 @@
   {
    "id": "com.hoanmaster321.niceaperture",
    "name": "NiceAperture",
-   "version": "1.0.0",
+   "version": "1.1.0",
    "author": "hoanmaster321",
-   "description": "Dynamic Island glow border, rainbow/battery ring, and customizable Vietnamese + Lunar info pill.",
+   "description": "Dynamic Island Banner-to-Island notifications, 3D shadow effects, spring animations, glow ring, and Vietnamese + Lunar info pill.",
    "section": "Dynamic Island",
-   "file": "packages/com.hoanmaster321.niceaperture-1.0.0.json",
-   "sha256": "5c1e15bab2a6159a3665f7857a3bd862f2d3ffda761ee02d7a2b0cc04d4b94ce"
+   "file": "packages/com.hoanmaster321.niceaperture-1.1.0.json",
+   "sha256": "0b5931343de6cfc1033e6fec7813a7173aee4810de5486567b9f8c65ac5ab5d3"
   },
   {
    "id": "com.hoanmaster321.nicebar",
