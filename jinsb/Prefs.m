@@ -61,6 +61,56 @@ static NSDictionary<NSString *, NSArray<NSDictionary *> *> *Schema(void) {
             CH(@"lang", @"Language", @"Vietnamese", @"Vietnamese", @"English"),
             NOTE(@"=== CÚ PHÁP ===\n(text=...,size=...,color=...,bgcolor=...,bold=1,italic=1,weight=...,y=...,alpha=...,kern=...)\n/n hoặc \\n: xuống dòng | \"...\": chữ cố định | bỏ trống color= để tự động đen/trắng theo nền iOS.\n=== MÃ NGÀY GIỜ (TIẾNG VIỆT) ===\nHH/H/hh/h (giờ), mm/m (phút), ss/s (giây), a (SA/CH), {buoi} (Đêm/Sáng/Trưa/Chiều/Tối)\nE (T2..CN), EEE (Th 2..CN), EEEE (Thứ Hai..Chủ Nhật), dd/MM/MMM/MMMM/yy/yyyy\n=== LỊCH ÂM VIỆT NAM (UTC+7) ===\n{am} / {lunar}: 24/11 | {amfull}: 24/11 ÂL | {ammung}: Mùng 1..10 | {amngay}: 24 | {amthang}: 11 | {amnam} / {canchi}: Bính Ngọ\n=== BIẾN HỆ THỐNG ===\n{bat} (85%), {batnum} (85), {chg} (⚡), {ram}/{mem}, {net}/{up}/{down}, {temp} (Mát/Ấm/Nóng/Rất nóng).\nLưu ý: Tắt 2nd khi dùng chế độ Clock."),
         ],
+        @"NiceAperture": @[
+            CH(@"bannerMode", @"Banner to Island", @"Island Capsule", @"Island Capsule", @"Morph Native", @"Off"),
+            SW(@"testBanner", @"Test Island Banner", NO),
+            CH(@"bannerBgStyle", @"Banner Style", @"OLED Black", @"OLED Black", @"Dark Glass", @"Light Glass", @"Tinted Border", @"Custom"),
+            TX(@"bannerBgColor", @"Banner Background", @"#0D0D12"),
+            SL(@"bannerBgAlpha", @"Banner Opacity", 0.95, 0.3, 1.0, 0.05),
+            SL(@"bannerWidth", @"Banner Width", 340, 220, 390, 2),
+            SL(@"bannerHeight", @"Banner Height", 74, 54, 120, 2),
+            SL(@"bannerRadius", @"Banner Corner Radius", 32, 12, 48, 1),
+            SL(@"bannerTopOffset", @"Banner Top Offset", 10, 0, 60, 1),
+            SL(@"bannerIconSize", @"Icon Size", 38, 24, 52, 1),
+            SL(@"bannerIconRadius", @"Icon Corner Radius", 11, 4, 26, 1),
+            SL(@"bannerTitleSize", @"Title Font Size", 13, 10, 18, 0.5),
+            SL(@"bannerBodySize", @"Body Font Size", 11.5, 9, 16, 0.5),
+            SL(@"bannerMaxLines", @"Body Max Lines", 2, 1, 4, 1),
+            SL(@"bannerDuration", @"Banner Duration (s)", 4.5, 1.5, 12.0, 0.5),
+            SW(@"bannerShowProgress", @"Countdown Bar", YES),
+            CH(@"bannerAnim", @"Expand Animation", @"Spring Bounce", @"Spring Bounce", @"Snappy Pop", @"Elastic Jelly", @"Smooth Ease", @"Zoom Expand", @"Slide Drop", @"Off"),
+            SL(@"animSpeed", @"Animation Speed (s)", 0.45, 0.15, 1.2, 0.05),
+            SL(@"springStiffness", @"Spring Stiffness", 260, 100, 600, 10),
+            SL(@"springDamping", @"Spring Damping", 17, 8, 40, 1),
+            SL(@"elevationScale", @"3D Pop Scale", 1.0, 0.95, 1.1, 0.01),
+            CH(@"shadowMode", @"3D Shadow Mode", @"3D Dark + Glow", @"3D Dark + Glow", @"3D Black Shadow", @"Neon Border Glow", @"Dual 3D + Rim", @"Custom Color", @"Off"),
+            TX(@"shadowColor", @"Shadow Color", @"#000000"),
+            SL(@"shadowOpacity", @"Shadow Opacity", 0.78, 0.0, 1.0, 0.05),
+            SL(@"glowRadius", @"Shadow / Glow Radius", 14, 0, 36, 1),
+            SL(@"glowIntensity", @"Glow Intensity", 0.75, 0.0, 1.0, 0.05),
+            SL(@"shadowOffsetX", @"3D Shadow Offset X", 0, -16, 16, 1),
+            SL(@"shadowOffsetY", @"3D Shadow Depth (Y)", 8, -12, 28, 1),
+            CH(@"preset", @"Template", @"Rainbow Ring", @"Use Custom", @"Rainbow Ring", @"Battery Ring", @"VIP Gold", @"Lịch Âm Island", @"Clock + Lunar", @"Neon Cyber", @"Minimal Glow"),
+            CH(@"borderStyle", @"Border Style", @"Rainbow", @"Rainbow", @"Battery", @"Neon Cyan", @"VIP Gold", @"Pink Pulse", @"Emerald", @"Ice Blue", @"Solid", @"Off"),
+            TX(@"borderColor", @"Border Color", @"#00E5FF"),
+            SL(@"borderWidth", @"Border Width", 2.0, 0.0, 6.0, 0.25),
+            SL(@"rainbowSpeed", @"Rainbow Speed", 1.5, 0.5, 5.0, 0.25),
+            SL(@"pillBgAlpha", @"Pill Background", 0.0, 0.0, 1.0, 0.05),
+            SL(@"width", @"Island Width", 126, 90, 300, 1),
+            SL(@"height", @"Island Height", 37, 22, 64, 1),
+            SL(@"pillTopY", @"Pill Top Y", 11, 0, 50, 1),
+            SL(@"offsetX", @"Offset X", 0, -80, 80, 1),
+            SL(@"offsetY", @"Offset Y", 0, -10, 80, 0.5),
+            TX(@"leftText", @"Left Badge", @""),
+            TX(@"rightText", @"Right Badge", @""),
+            CD(@"bottomText", @"Bottom Code", @""),
+            SL(@"fontSize", @"Font Size", 10, 7, 16, 0.5),
+            SW(@"hideLandscape", @"Hide in Landscape", YES),
+            CH(@"lang", @"Language", @"Vietnamese", @"Vietnamese", @"English"),
+            NOTE(@"=== BANNER TO ISLAND (BIẾN THÔNG BÁO THÀNH ĐẢO) ===\n• Island Capsule: Ẩn khung thông báo chữ nhật rời, bung trực tiếp viên thuốc thành thẻ Dynamic Island bo tròn kèm icon app, thanh đếm ngược & hiệu ứng 3D.\n• Morph Native: Biến trực tiếp biểu ngữ thông báo gốc của iOS ôm sát Đảo (giữ nguyên chạm mở / vuốt / trả lời nhanh).\n• Lưu ý: Không bật song song NiceAperture tích hợp và bản từ Nguồn (Source)."),
+            NOTE(@"=== HOẠT ẢNH LÒ XO & ĐỔ BÓNG 3D ===\n• Expand Animation: Spring Bounce, Snappy Pop, Elastic Jelly, Smooth Ease, Zoom Expand, Slide Drop, Off.\n• 3D Shadow Mode: 3D Dark + Glow, 3D Black Shadow, Neon Border Glow, Dual 3D + Rim, Custom Color, Off.\n• Bấm nút ▶ Anim trong khung Xem trước ở trên để xem thử trực tiếp hoạt ảnh bung & đổ bóng 3D."),
+            NOTE(@"=== MÃ ĐỊNH DẠNG (NICEBARX + LỊCH ÂM VN) ===\n• Chuẩn Dynamic Island (14 Pro/15/16/17): Width=126, Height=37, Pill Top Y=11, Offset Y=0.\n• Ngày giờ VN: HH/hh/mm/ss, a (SA/CH), {buoi}, E (T2..CN), EEE, EEEE, dd/MM/MMM/MMMM/yy/yyyy.\n• Lịch Âm VN (UTC+7): {am}/{lunar}, {amfull}, {ammung}, {amngay}, {amthang}, {amnam}/{canchi}. Biến: {bat}, {batnum}, {chg}, {temp}, {net}/{up}/{down}."),
+        ],
         @"NetHUD": @[
             CH(@"form", @"Layout", @"Automatic", @"Automatic", @"Beside the bell", @"One line at the top"),
             SL(@"fontSize", @"Text size", 9, 6, 14, 0.5),
@@ -795,11 +845,10 @@ static BOOL nb_is_date_token_char(unichar c) {
     return c == 'y' || c == 'M' || c == 'E' || c == 'd' || c == 'H' || c == 'h' || c == 'm' || c == 's' || c == 'a';
 }
 
-NSString *prefs_nicebar_render_line(NSString *pattern, NSDate *now, BOOL useAutoupdatingLocale) {
+static NSString *nb_render_line_lang(NSString *pattern, NSDate *now, BOOL useAutoupdatingLocale, BOOL isEn) {
     (void)useAutoupdatingLocale;
     if (!pattern.length) return @"";
     NSDate *ts = now ?: [NSDate date];
-    BOOL isEn = nb_is_english();
     NSCalendar *cal = [NSCalendar calendarWithIdentifier:NSCalendarIdentifierGregorian];
     NSDateComponents *dc = [cal components:(NSCalendarUnitYear | NSCalendarUnitMonth | NSCalendarUnitDay |
                                             NSCalendarUnitWeekday | NSCalendarUnitHour | NSCalendarUnitMinute | NSCalendarUnitSecond)
@@ -880,6 +929,10 @@ NSString *prefs_nicebar_render_line(NSString *pattern, NSDate *now, BOOL useAuto
         [out appendString:[pattern substringWithRange:NSMakeRange(i, 1)]];
     }
     return out;
+}
+
+NSString *prefs_nicebar_render_line(NSString *pattern, NSDate *now, BOOL useAutoupdatingLocale) {
+    return nb_render_line_lang(pattern, now, useAutoupdatingLocale, nb_is_english());
 }
 
 // ---- NiceBarX-style segment code parser: (text=...,size=...,color=...,bgcolor=...,bold=1,italic=1,weight=...,y=...,alpha=...,kern=...) ----
@@ -1030,7 +1083,7 @@ static NSArray<NSString *> *nb_split_params(NSString *inside) {
     return parts;
 }
 
-static NSDictionary<NSString *, id> *nb_parse_tag_block(NSString *inside, NSDate *ts, BOOL useAutoupdatingLocale) {
+static NSDictionary<NSString *, id> *nb_parse_tag_block(NSString *inside, NSDate *ts, BOOL useAutoupdatingLocale, BOOL isEn) {
     NSArray<NSString *> *parts = nb_split_params(inside);
     BOOL hasRecognizedKey = NO;
     NSMutableDictionary<NSString *, id> *seg = [NSMutableDictionary dictionary];
@@ -1047,9 +1100,9 @@ static NSDictionary<NSString *, id> *nb_parse_tag_block(NSString *inside, NSDate
         NSString *rawVal = [part substringFromIndex:eq.location + 1];
         if ([key isEqualToString:@"text"] || [key isEqualToString:@"t"]) {
             // Preserve intentional leading/trailing spaces inside text=...
-            renderedText = prefs_nicebar_render_line(rawVal, ts, useAutoupdatingLocale) ?: @"";
+            renderedText = nb_render_line_lang(rawVal, ts, useAutoupdatingLocale, isEn) ?: @"";
         } else if ([key isEqualToString:@"raw"] || [key isEqualToString:@"str"]) {
-            renderedText = nb_render_raw_literal(rawVal, ts, nb_is_english()) ?: @"";
+            renderedText = nb_render_raw_literal(rawVal, ts, isEn) ?: @"";
         } else {
             NSString *val = [rawVal stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
             if ([key isEqualToString:@"size"] || [key isEqualToString:@"s"]) {
@@ -1091,16 +1144,16 @@ static NSDictionary<NSString *, id> *nb_parse_tag_block(NSString *inside, NSDate
     return seg;
 }
 
-static void nb_flush_plain(NSMutableArray<NSDictionary<NSString *, id> *> *segments, NSMutableString *plain, NSDate *ts, BOOL useAutoupdatingLocale) {
+static void nb_flush_plain(NSMutableArray<NSDictionary<NSString *, id> *> *segments, NSMutableString *plain, NSDate *ts, BOOL useAutoupdatingLocale, BOOL isEn) {
     if (!plain.length) return;
-    NSString *rendered = prefs_nicebar_render_line(plain, ts, useAutoupdatingLocale);
+    NSString *rendered = nb_render_line_lang(plain, ts, useAutoupdatingLocale, isEn);
     [plain setString:@""];
     if (rendered.length) {
         [segments addObject:@{ @"text": rendered }];
     }
 }
 
-NSArray<NSDictionary<NSString *, id> *> *prefs_nicebar_render_segments(NSString *code, NSDate *now, BOOL useAutoupdatingLocale) {
+NSArray<NSDictionary<NSString *, id> *> *prefs_nicebar_render_segments_lang(NSString *code, NSDate *now, BOOL useAutoupdatingLocale, BOOL isEnglish) {
     if (!code.length) return @[];
     NSDate *ts = now ?: [NSDate date];
     NSUInteger len = code.length;
@@ -1113,9 +1166,9 @@ NSArray<NSDictionary<NSString *, id> *> *prefs_nicebar_render_segments(NSString 
             NSInteger closeIdx = nb_find_matching_paren(code, i);
             if (closeIdx > (NSInteger)i) {
                 NSString *inside = [code substringWithRange:NSMakeRange(i + 1, (NSUInteger)closeIdx - i - 1)];
-                NSDictionary<NSString *, id> *seg = nb_parse_tag_block(inside, ts, useAutoupdatingLocale);
+                NSDictionary<NSString *, id> *seg = nb_parse_tag_block(inside, ts, useAutoupdatingLocale, isEnglish);
                 if (seg != nil) {
-                    nb_flush_plain(segments, plain, ts, useAutoupdatingLocale);
+                    nb_flush_plain(segments, plain, ts, useAutoupdatingLocale, isEnglish);
                     if ([seg[@"text"] length] > 0) {
                         [segments addObject:seg];
                     }
@@ -1126,8 +1179,12 @@ NSArray<NSDictionary<NSString *, id> *> *prefs_nicebar_render_segments(NSString 
         }
         [plain appendString:[code substringWithRange:NSMakeRange(i, 1)]];
     }
-    nb_flush_plain(segments, plain, ts, useAutoupdatingLocale);
+    nb_flush_plain(segments, plain, ts, useAutoupdatingLocale, isEnglish);
     return segments;
+}
+
+NSArray<NSDictionary<NSString *, id> *> *prefs_nicebar_render_segments(NSString *code, NSDate *now, BOOL useAutoupdatingLocale) {
+    return prefs_nicebar_render_segments_lang(code, now, useAutoupdatingLocale, nb_is_english());
 }
 
 // ---- curated NiceBarX presets ----

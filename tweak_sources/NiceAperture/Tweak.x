@@ -1,0 +1,1191 @@
+#import <UIKit/UIKit.h>
+#import <QuartzCore/QuartzCore.h>
+#import <math.h>
+#import "Tweak.h"
+
+#pragma mark - Configuration
+
+enum {
+    NABannerIslandCapsule = 0,
+    NABannerMorphNative   = 1,
+    NABannerOff           = 2,
+};
+
+enum {
+    NABgOLEDBlack    = 0,
+    NABgDarkGlass    = 1,
+    NABgLightGlass   = 2,
+    NABgTintedBorder = 3,
+    NABgCustom       = 4,
+};
+
+enum {
+    NAAnimSpringBounce = 0,
+    NAAnimSnappyPop    = 1,
+    NAAnimElasticJelly = 2,
+    NAAnimSmoothEase   = 3,
+    NAAnimZoomExpand   = 4,
+    NAAnimSlideDrop    = 5,
+    NAAnimOff          = 6,
+};
+
+enum {
+    NAShadowDarkAndGlow = 0,
+    NAShadowBlack3D     = 1,
+    NAShadowNeonGlow    = 2,
+    NAShadowDualRim     = 3,
+    NAShadowCustomColor = 4,
+    NAShadowOff         = 5,
+};
+
+enum {
+    NABorderRainbow  = 0,
+    NABorderBattery  = 1,
+    NABorderNeonCyan = 2,
+    NABorderVIPGold  = 3,
+    NABorderPink     = 4,
+    NABorderEmerald  = 5,
+    NABorderIceBlue  = 6,
+    NABorderSolid    = 7,
+    NABorderOff      = 8,
+};
+
+typedef struct {
+    int bannerMode;
+    BOOL testBanner;
+    int bannerBgStyle;
+    CGFloat bgR, bgG, bgB;
+    BOOL hasBgColor;
+    CGFloat bannerBgAlpha;
+    CGFloat bannerWidth;
+    CGFloat bannerHeight;
+    CGFloat bannerRadius;
+    CGFloat bannerTopOffset;
+    CGFloat bannerIconSize;
+    CGFloat bannerIconRadius;
+    CGFloat bannerTitleSize;
+    CGFloat bannerBodySize;
+    NSInteger bannerMaxLines;
+    CGFloat bannerDuration;
+    BOOL bannerShowProgress;
+
+    int bannerAnim;
+    CGFloat animSpeed;
+    CGFloat springStiffness;
+    CGFloat springDamping;
+    CGFloat elevationScale;
+
+    int shadowMode;
+    CGFloat shR, shG, shB, shA;
+    BOOL hasShadowColor;
+    CGFloat shadowOpacity;
+    CGFloat glowRadius;
+    CGFloat glowIntensity;
+    CGFloat shadowOffsetX;
+    CGFloat shadowOffsetY;
+
+    int preset;
+    int borderStyle;
+    CGFloat brR, brG, brB, brA;
+    BOOL hasBorderColor;
+    CGFloat borderWidth;
+    CGFloat rainbowSpeed;
+    CGFloat pillBgAlpha;
+
+    CGFloat width;
+    CGFloat height;
+    CGFloat pillTopY;
+    CGFloat offsetX;
+    CGFloat offsetY;
+    CGFloat fontSize;
+    BOOL hideLandscape;
+    BOOL isEnglish;
+} NAConfig;
+
+static NAConfig sCfg;
+static NSString *sLeftText = @"";
+static NSString *sRightText = @"";
+static NSString *sBottomText = @"";
+
+static int sLastSeenPreset = -1;
+static NSString *sLastCustomSig = nil;
+static BOOL sPreferManual = NO;
+static BOOL sLastTestBanner = NO;
+
+static UIWindow *sOverlayWindow = nil;
+static UIViewController *sOverlayVC = nil;
+static UIView *sPillShadow = nil;
+static UIView *sPillView = nil;
+static UILabel *sLeftLabel = nil;
+static UILabel *sRightLabel = nil;
+static UILabel *sBottomLabel = nil;
+
+static UIView *sBannerShadow = nil;
+static UIView *sBannerCard = nil;
+static UIImageView *sBannerIconView = nil;
+static UILabel *sBannerIconFallback = nil;
+static UILabel *sBannerTitle = nil;
+static UILabel *sBannerTime = nil;
+static UILabel *sBannerBody = nil;
+static UIView *sBannerProgress = nil;
+
+static UIColor *sAdaptiveColor = nil;
+static NSString *sAdaptiveKey = @"auto";
+static UIColor *sRetBorderColor = nil;
+static UIColor *sRetShadowColor = nil;
+static UIColor *sRetBannerBorderColor = nil;
+static UIColor *sRetBannerShadowColor = nil;
+
+static BOOL sBannerActive = NO;
+static BOOL sNativeBannerShowing = NO;
+static NSUInteger sBannerToken = 0;
+static CFAbsoluteTime sLastNotifPostedAt = 0;
+static CFAbsoluteTime sLastAdaptiveCheck = 0;
+static CFAbsoluteTime sLastSceneCheck = 0;
+
+static NSString *sLastPillKey = nil;
+static NSString *sLastBannerKey = nil;
+static NSString *sLastTextKey = nil;
+static NSString *sLastLayoutKey = nil;
+static CGSize sLeftSize = {0, 0};
+static CGSize sRightSize = {0, 0};
+static CGSize sBottomSize = {0, 0};
+
+static dispatch_source_t sTimer = nil;
+
+#pragma mark - Helpers
+
+static CGFloat naClamp(CGFloat v, CGFloat lo, CGFloat hi) {
+    return v < lo ? lo : (v > hi ? hi : v);
+}
+
+static CGFloat naPrefDouble(const char *key, CGFloat fallback, CGFloat lo, CGFloat hi) {
+#ifdef RL_TWEAK_H
+    id raw = rl_pref("NiceAperture", key);
+    if (!raw) return fallback;
+    double v = [raw doubleValue];
+    if (isnan(v)) return fallback;
+    return naClamp((CGFloat)v, lo, hi);
+#else
+    return fallback;
+#endif
+}
+
+static BOOL naPrefBool(const char *key, BOOL fallback) {
+#ifdef RL_TWEAK_H
+    id raw = rl_pref("NiceAperture", key);
+    return raw ? [raw boolValue] : fallback;
+#else
+    return fallback;
+#endif
+}
+
+static void naHslToRgb(CGFloat h, CGFloat s, CGFloat l, CGFloat *r, CGFloat *g, CGFloat *b) {
+    CGFloat hue = fmod(h, 360.0);
+    if (hue < 0) hue += 360.0;
+    CGFloat c = (1.0 - fabs(2.0 * l - 1.0)) * s;
+    CGFloat x = c * (1.0 - fabs(fmod(hue / 60.0, 2.0) - 1.0));
+    CGFloat m = l - c / 2.0;
+    CGFloat rr = 0, gg = 0, bb = 0;
+    if (hue < 60) { rr = c; gg = x; }
+    else if (hue < 120) { rr = x; gg = c; }
+    else if (hue < 180) { gg = c; bb = x; }
+    else if (hue < 240) { gg = x; bb = c; }
+    else if (hue < 300) { rr = x; bb = c; }
+    else { rr = c; bb = x; }
+    *r = rr + m;
+    *g = gg + m;
+    *b = bb + m;
+}
+
+static UIFontWeight naWeightForChoice(int choice, UIFontWeight fallback) {
+    switch (choice) {
+        case -2: return UIFontWeightUltraLight;
+        case -1: return UIFontWeightLight;
+        case 0: return UIFontWeightRegular;
+        case 1: return UIFontWeightMedium;
+        case 2: return UIFontWeightSemibold;
+        case 3: return UIFontWeightBold;
+        case 4: return UIFontWeightHeavy;
+        default: return fallback;
+    }
+}
+
+static UIFont *naFont(CGFloat size, UIFontWeight weight, BOOL italic) {
+    UIFont *base = [UIFont systemFontOfSize:size weight:weight];
+    if (!italic) return base;
+    @try {
+        UIFontDescriptor *desc = [base.fontDescriptor fontDescriptorWithSymbolicTraits:UIFontDescriptorTraitItalic];
+        if (desc) return [UIFont fontWithDescriptor:desc size:size];
+    } @catch (__unused NSException *e) {}
+    return [UIFont italicSystemFontOfSize:size];
+}
+
+static UIColor *naColorFromRGBA(NSArray<NSNumber *> *rgba) {
+    if (rgba.count < 4) return nil;
+    return [UIColor colorWithRed:rgba[0].doubleValue green:rgba[1].doubleValue blue:rgba[2].doubleValue alpha:rgba[3].doubleValue];
+}
+
+static void loadConfig(void) {
+#ifdef RL_TWEAK_H
+    sCfg.bannerMode = rl_pref_choice("NiceAperture", "bannerMode");
+    if (sCfg.bannerMode < 0 || sCfg.bannerMode > NABannerOff) sCfg.bannerMode = NABannerIslandCapsule;
+    sCfg.testBanner = naPrefBool("testBanner", NO);
+    sCfg.bannerBgStyle = rl_pref_choice("NiceAperture", "bannerBgStyle");
+    if (sCfg.bannerBgStyle < 0 || sCfg.bannerBgStyle > NABgCustom) sCfg.bannerBgStyle = NABgOLEDBlack;
+
+    NSString *bgHex = rl_pref_string("NiceAperture", "bannerBgColor") ?: @"#0D0D12";
+    CGFloat dummyA = 1.0;
+    sCfg.hasBgColor = prefs_parse_color(bgHex, &sCfg.bgR, &sCfg.bgG, &sCfg.bgB, &dummyA);
+    sCfg.bannerBgAlpha = naPrefDouble("bannerBgAlpha", 0.95, 0.3, 1.0);
+    sCfg.bannerWidth = naPrefDouble("bannerWidth", 340, 220, 390);
+    sCfg.bannerHeight = naPrefDouble("bannerHeight", 74, 54, 120);
+    sCfg.bannerRadius = naPrefDouble("bannerRadius", 32, 12, 48);
+    sCfg.bannerTopOffset = naPrefDouble("bannerTopOffset", 10, 0, 60);
+    sCfg.bannerIconSize = naPrefDouble("bannerIconSize", 38, 24, 52);
+    sCfg.bannerIconRadius = naPrefDouble("bannerIconRadius", 11, 4, 26);
+    sCfg.bannerTitleSize = naPrefDouble("bannerTitleSize", 13, 10, 18);
+    sCfg.bannerBodySize = naPrefDouble("bannerBodySize", 11.5, 9, 16);
+    sCfg.bannerMaxLines = (NSInteger)llround(naPrefDouble("bannerMaxLines", 2, 1, 4));
+    sCfg.bannerDuration = naPrefDouble("bannerDuration", 4.5, 1.5, 12.0);
+    sCfg.bannerShowProgress = naPrefBool("bannerShowProgress", YES);
+
+    sCfg.bannerAnim = rl_pref_choice("NiceAperture", "bannerAnim");
+    if (sCfg.bannerAnim < 0 || sCfg.bannerAnim > NAAnimOff) sCfg.bannerAnim = NAAnimSpringBounce;
+    sCfg.animSpeed = naPrefDouble("animSpeed", 0.45, 0.15, 1.2);
+    sCfg.springStiffness = naPrefDouble("springStiffness", 260, 100, 600);
+    sCfg.springDamping = naPrefDouble("springDamping", 17, 8, 40);
+    sCfg.elevationScale = naPrefDouble("elevationScale", 1.0, 0.95, 1.1);
+
+    sCfg.shadowMode = rl_pref_choice("NiceAperture", "shadowMode");
+    if (sCfg.shadowMode < 0 || sCfg.shadowMode > NAShadowOff) sCfg.shadowMode = NAShadowDarkAndGlow;
+    NSString *shHex = rl_pref_string("NiceAperture", "shadowColor") ?: @"#000000";
+    sCfg.hasShadowColor = prefs_parse_color(shHex, &sCfg.shR, &sCfg.shG, &sCfg.shB, &sCfg.shA);
+    sCfg.shadowOpacity = naPrefDouble("shadowOpacity", 0.78, 0.0, 1.0);
+    sCfg.glowRadius = naPrefDouble("glowRadius", 14, 0, 36);
+    sCfg.glowIntensity = naPrefDouble("glowIntensity", 0.75, 0.0, 1.0);
+    sCfg.shadowOffsetX = naPrefDouble("shadowOffsetX", 0, -16, 16);
+    sCfg.shadowOffsetY = naPrefDouble("shadowOffsetY", 8, -12, 28);
+
+    int preset = rl_pref_choice("NiceAperture", "preset");
+    int rawBorder = rl_pref_choice("NiceAperture", "borderStyle");
+    NSString *rawBorderColor = rl_pref_string("NiceAperture", "borderColor") ?: @"#00E5FF";
+    NSString *rawLeft = rl_pref_string("NiceAperture", "leftText") ?: @"";
+    NSString *rawRight = rl_pref_string("NiceAperture", "rightText") ?: @"";
+    NSString *rawBottom = rl_pref_string("NiceAperture", "bottomText") ?: @"";
+
+    NSString *customSig = [NSString stringWithFormat:@"%d\x1e%@\x1e%@\x1e%@\x1e%@", rawBorder, rawBorderColor, rawLeft, rawRight, rawBottom];
+    BOOL presetChanged = (sLastSeenPreset >= 0 && preset != sLastSeenPreset);
+    BOOL customChanged = (sLastCustomSig && ![customSig isEqualToString:sLastCustomSig]);
+    if (preset == 0) sPreferManual = YES;
+    else if (presetChanged) sPreferManual = NO;
+    else if (customChanged) sPreferManual = YES;
+    else if (sLastSeenPreset < 0) sPreferManual = NO;
+    sLastSeenPreset = preset;
+    sLastCustomSig = customSig;
+
+    sCfg.preset = preset;
+    sCfg.borderStyle = rawBorder;
+    sCfg.borderWidth = naPrefDouble("borderWidth", 2.0, 0.0, 6.0);
+    sCfg.rainbowSpeed = naPrefDouble("rainbowSpeed", 1.5, 0.5, 5.0);
+    sCfg.pillBgAlpha = naPrefDouble("pillBgAlpha", 0.0, 0.0, 1.0);
+    sLeftText = rawLeft;
+    sRightText = rawRight;
+    sBottomText = rawBottom;
+    sCfg.hasBorderColor = prefs_parse_color(rawBorderColor, &sCfg.brR, &sCfg.brG, &sCfg.brB, &sCfg.brA);
+
+    if (!sPreferManual && preset > 0) {
+        switch (preset) {
+            case 1: // Rainbow Ring
+                sCfg.borderStyle = NABorderRainbow; sCfg.borderWidth = 2.0;
+                sLeftText = @""; sRightText = @""; sBottomText = @"";
+                break;
+            case 2: // Battery Ring
+                sCfg.borderStyle = NABorderBattery; sCfg.borderWidth = 2.0;
+                sLeftText = @""; sRightText = @"(text={bat}{chg},size=10,bold=1)"; sBottomText = @"";
+                break;
+            case 3: // VIP Gold
+                sCfg.borderStyle = NABorderVIPGold; sCfg.borderWidth = 2.0;
+                sLeftText = @"(text=\"★ VIP\",size=9.5,color=#FFD700,bold=1)";
+                sRightText = @"(text={bat}{chg},size=9.5,color=#FFD700,bold=1)";
+                sBottomText = @"";
+                break;
+            case 4: // Lịch Âm Island
+                sCfg.borderStyle = NABorderNeonCyan; sCfg.borderWidth = 2.0;
+                sLeftText = @"(text={am},size=9.5,color=#FFD700,bold=1)";
+                sRightText = @"(text={bat}{chg},size=9.5,color=#34C759,bold=1)";
+                sBottomText = @"(text=E dd/MM · {amfull},size=9,bold=1)";
+                break;
+            case 5: // Clock + Lunar
+                sCfg.borderStyle = NABorderRainbow; sCfg.borderWidth = 2.0;
+                sLeftText = @""; sRightText = @"";
+                sBottomText = @"(text=HH:mm,size=11,bold=1)(text=\" · \",size=9,alpha=0.7)(text=E dd/MM · {am},size=9.5)";
+                break;
+            case 6: // Neon Cyber
+                sCfg.borderStyle = NABorderPink; sCfg.borderWidth = 2.0;
+                sLeftText = @""; sRightText = @"";
+                sBottomText = @"(text=HH:mm:ss,size=10.5,color=#00E5FF,bold=1)(text=\" · \",size=9)(text={bat}{chg},size=9.5,color=#FF2D55,bold=1)";
+                break;
+            case 7: // Minimal Glow
+                sCfg.borderStyle = NABorderSolid; sCfg.hasBorderColor = NO; sCfg.borderWidth = 1.5;
+                sLeftText = @""; sRightText = @""; sBottomText = @"";
+                break;
+            default: break;
+        }
+    }
+
+    sCfg.fontSize = naPrefDouble("fontSize", 10.0, 7.0, 16.0);
+    sCfg.width = naPrefDouble("width", 126.0, 90.0, 300.0);
+    sCfg.height = naPrefDouble("height", 37.0, 22.0, 64.0);
+    sCfg.pillTopY = naPrefDouble("pillTopY", 11.0, 0.0, 50.0);
+    sCfg.offsetX = naPrefDouble("offsetX", 0.0, -80.0, 80.0);
+    sCfg.offsetY = naPrefDouble("offsetY", 0.0, -10.0, 80.0);
+    sCfg.hideLandscape = naPrefBool("hideLandscape", YES);
+    sCfg.isEnglish = (rl_pref_choice("NiceAperture", "lang") == 1);
+#endif
+}
+
+#pragma mark - Colors & 2-Layer 3D Style
+
+static UIColor *resolveBorderColor(double nowMs, NSString **outKey) {
+    CGFloat r = 0, g = 0, b = 0, a = 1;
+    CGFloat spd = sCfg.rainbowSpeed > 0.1 ? sCfg.rainbowSpeed : 1.5;
+    switch (sCfg.borderStyle) {
+        case NABorderOff:
+            if (outKey) *outKey = @"none";
+            return nil;
+        case NABorderRainbow: {
+            CGFloat hue = fmod((nowMs / 37.5) * spd, 360.0);
+            naHslToRgb(hue, 1.0, 0.56, &r, &g, &b);
+            if (outKey) *outKey = [NSString stringWithFormat:@"rb:%.0f", hue];
+            return [UIColor colorWithRed:r green:g blue:b alpha:1.0];
+        }
+        case NABorderBattery: {
+            static CFAbsoluteTime lastBat = 0;
+            static int pct = 100;
+            static BOOL chg = NO;
+            CFAbsoluteTime t = CFAbsoluteTimeGetCurrent();
+            if (t - lastBat > 10.0 || lastBat == 0) {
+                lastBat = t;
+                @try {
+                    UIDevice *dev = [UIDevice currentDevice];
+                    if (!dev.batteryMonitoringEnabled) dev.batteryMonitoringEnabled = YES;
+                    float lvl = dev.batteryLevel;
+                    pct = lvl < 0 ? 100 : (int)llround(lvl * 100.0);
+                    UIDeviceBatteryState st = dev.batteryState;
+                    chg = (st == UIDeviceBatteryStateCharging || st == UIDeviceBatteryStateFull);
+                } @catch (__unused NSException *e) {}
+            }
+            if (chg) { r = 0.0; g = 0.9; b = 1.0; }
+            else if (pct > 50) { r = 0.204; g = 0.78; b = 0.349; }
+            else if (pct >= 20) { r = 1.0; g = 0.8; b = 0.0; }
+            else { r = 1.0; g = 0.231; b = 0.188; }
+            if (outKey) *outKey = [NSString stringWithFormat:@"bat:%d:%d", pct, chg];
+            return [UIColor colorWithRed:r green:g blue:b alpha:1.0];
+        }
+        case NABorderNeonCyan:
+            if (outKey) *outKey = @"cyan";
+            return [UIColor colorWithRed:0.0 green:0.898 blue:1.0 alpha:1.0];
+        case NABorderVIPGold:
+            if (outKey) *outKey = @"gold";
+            return [UIColor colorWithRed:1.0 green:0.843 blue:0.0 alpha:1.0];
+        case NABorderPink: {
+            CGFloat al = 0.65 + 0.35 * sin((nowMs / 525.0) * spd);
+            if (outKey) *outKey = [NSString stringWithFormat:@"pink:%.2f", al];
+            return [UIColor colorWithRed:1.0 green:0.176 blue:0.333 alpha:al];
+        }
+        case NABorderEmerald:
+            if (outKey) *outKey = @"emerald";
+            return [UIColor colorWithRed:0.063 green:0.725 blue:0.506 alpha:1.0];
+        case NABorderIceBlue:
+            if (outKey) *outKey = @"ice";
+            return [UIColor colorWithRed:0.22 green:0.741 blue:0.973 alpha:1.0];
+        case NABorderSolid:
+            if (sCfg.hasBorderColor) {
+                if (outKey) *outKey = [NSString stringWithFormat:@"solid:%.2f,%.2f,%.2f", sCfg.brR, sCfg.brG, sCfg.brB];
+                return [UIColor colorWithRed:sCfg.brR green:sCfg.brG blue:sCfg.brB alpha:sCfg.brA];
+            }
+            if (outKey) *outKey = [NSString stringWithFormat:@"auto:%@", sAdaptiveKey];
+            return sAdaptiveColor ?: [UIColor whiteColor];
+        default:
+            if (outKey) *outKey = @"def";
+            return [UIColor colorWithRed:0.0 green:0.898 blue:1.0 alpha:1.0];
+    }
+}
+
+static UIColor *resolveShadowColor(UIColor *borderColor, NSString **outKey) {
+    if (sCfg.shadowMode == NAShadowOff || sCfg.shadowOpacity <= 0.001) {
+        if (outKey) *outKey = @"off";
+        return nil;
+    }
+    if (sCfg.shadowMode == NAShadowNeonGlow) {
+        if (outKey) *outKey = @"neon";
+        return borderColor ?: [UIColor blackColor];
+    }
+    if (sCfg.shadowMode == NAShadowCustomColor && sCfg.hasShadowColor) {
+        if (outKey) *outKey = [NSString stringWithFormat:@"cus:%.2f,%.2f,%.2f", sCfg.shR, sCfg.shG, sCfg.shB];
+        return [UIColor colorWithRed:sCfg.shR green:sCfg.shG blue:sCfg.shB alpha:sCfg.shA];
+    }
+    if (outKey) *outKey = @"black";
+    return [UIColor blackColor];
+}
+
+static void applyTwoLayerStyle(CALayer *outerLayer, CALayer *innerLayer, double nowMs, CGFloat radius, BOOL isBanner) {
+    if (!innerLayer) return;
+    NSString *bKey = nil, *sKey = nil;
+    UIColor *br = resolveBorderColor(nowMs, &bKey);
+    UIColor *sh = resolveShadowColor(br, &sKey);
+    NSString *key = [NSString stringWithFormat:@"%@|%@|%.2f|%d|%.2f|%.1f|%.2f|%.1f|%.1f|%.1f",
+                     bKey, sKey, sCfg.borderWidth, sCfg.shadowMode,
+                     sCfg.shadowOpacity, sCfg.glowRadius, sCfg.glowIntensity,
+                     sCfg.shadowOffsetX, sCfg.shadowOffsetY, radius];
+    if (isBanner) {
+        if (sLastBannerKey && [key isEqualToString:sLastBannerKey]) return;
+        sLastBannerKey = key;
+        sRetBannerBorderColor = br;
+        sRetBannerShadowColor = sh;
+    } else {
+        if (sLastPillKey && [key isEqualToString:sLastPillKey]) return;
+        sLastPillKey = key;
+        sRetBorderColor = br;
+        sRetShadowColor = sh;
+    }
+
+    innerLayer.cornerRadius = radius;
+    @try { innerLayer.cornerCurve = @"continuous"; } @catch (__unused NSException *e) {}
+
+    CGFloat glowInt = naClamp(sCfg.glowIntensity, 0.0, 1.0);
+    if (br && sCfg.borderWidth > 0.0) {
+        innerLayer.borderWidth = sCfg.borderWidth;
+        innerLayer.borderColor = br.CGColor;
+        BOOL hasGlow = (sCfg.shadowMode == NAShadowDarkAndGlow ||
+                        sCfg.shadowMode == NAShadowNeonGlow ||
+                        sCfg.shadowMode == NAShadowDualRim);
+        if (hasGlow && sCfg.glowRadius > 0.0 && glowInt > 0.001) {
+            innerLayer.shadowColor = br.CGColor;
+            innerLayer.shadowOffset = CGSizeZero;
+            if (sCfg.shadowMode == NAShadowNeonGlow) {
+                innerLayer.shadowRadius = sCfg.glowRadius;
+                innerLayer.shadowOpacity = (float)naClamp(sCfg.shadowOpacity * glowInt, 0.0, 1.0);
+            } else if (sCfg.shadowMode == NAShadowDualRim) {
+                innerLayer.shadowRadius = MAX(4.0, sCfg.glowRadius * 0.75);
+                innerLayer.shadowOpacity = (float)glowInt;
+            } else {
+                innerLayer.shadowRadius = MAX(4.0, sCfg.glowRadius * 0.65);
+                innerLayer.shadowOpacity = (float)naClamp(sCfg.shadowOpacity * glowInt, 0.0, 0.9);
+            }
+        } else {
+            innerLayer.shadowOpacity = 0.0f;
+        }
+    } else {
+        innerLayer.borderWidth = 0.0;
+        innerLayer.shadowOpacity = 0.0f;
+    }
+
+    if (outerLayer) {
+        outerLayer.masksToBounds = NO;
+        BOOL has3D = (sCfg.shadowMode == NAShadowDarkAndGlow ||
+                      sCfg.shadowMode == NAShadowBlack3D ||
+                      sCfg.shadowMode == NAShadowDualRim ||
+                      sCfg.shadowMode == NAShadowCustomColor) &&
+                      sh && sCfg.shadowOpacity > 0.001 && sCfg.glowRadius > 0.0;
+        if (has3D) {
+            outerLayer.shadowColor = sh.CGColor;
+            outerLayer.shadowOffset = CGSizeMake(sCfg.shadowOffsetX, sCfg.shadowOffsetY);
+            outerLayer.shadowRadius = sCfg.glowRadius;
+            outerLayer.shadowOpacity = (float)sCfg.shadowOpacity;
+        } else {
+            outerLayer.shadowOpacity = 0.0f;
+        }
+    }
+}
+
+static void applyBannerPalette(double nowMs) {
+    if (!sBannerCard) return;
+    UIColor *brColor = resolveBorderColor(nowMs, nil);
+    CGFloat alpha = naClamp(sCfg.bannerBgAlpha, 0.3, 1.0);
+    CGFloat br = 0.0, bg = 0.898, bb = 1.0, ba = 1.0;
+    if (brColor) @try { [brColor getRed:&br green:&bg blue:&bb alpha:&ba]; } @catch (__unused NSException *e) {}
+
+    BOOL lightBg = NO;
+    UIColor *cardBg = nil;
+    switch (sCfg.bannerBgStyle) {
+        case NABgDarkGlass:
+            cardBg = [UIColor colorWithRed:0.12 green:0.13 blue:0.16 alpha:MIN(0.88, alpha)];
+            break;
+        case NABgLightGlass:
+            cardBg = [UIColor colorWithRed:0.95 green:0.96 blue:0.98 alpha:MIN(0.92, alpha)];
+            lightBg = YES;
+            break;
+        case NABgTintedBorder:
+            cardBg = [UIColor colorWithRed:(0.05 * 0.84 + br * 0.16)
+                                     green:(0.05 * 0.84 + bg * 0.16)
+                                      blue:(0.08 * 0.84 + bb * 0.16)
+                                     alpha:alpha];
+            break;
+        case NABgCustom: {
+            CGFloat cr = sCfg.hasBgColor ? sCfg.bgR : 0.051;
+            CGFloat cg = sCfg.hasBgColor ? sCfg.bgG : 0.051;
+            CGFloat cb = sCfg.hasBgColor ? sCfg.bgB : 0.071;
+            lightBg = (0.299 * cr + 0.587 * cg + 0.114 * cb) > 0.62;
+            cardBg = [UIColor colorWithRed:cr green:cg blue:cb alpha:alpha];
+            break;
+        }
+        default:
+            cardBg = [UIColor colorWithRed:0.03 green:0.03 blue:0.045 alpha:alpha];
+            break;
+    }
+    sBannerCard.backgroundColor = cardBg;
+    if (lightBg) {
+        sBannerTitle.textColor = [UIColor colorWithRed:0.08 green:0.08 blue:0.10 alpha:1.0];
+        sBannerTime.textColor = [UIColor colorWithRed:0.35 green:0.35 blue:0.40 alpha:0.9];
+        sBannerBody.textColor = [UIColor colorWithRed:0.20 green:0.20 blue:0.24 alpha:0.95];
+    } else {
+        sBannerTitle.textColor = [UIColor whiteColor];
+        sBannerTime.textColor = [UIColor colorWithRed:1.0 green:1.0 blue:1.0 alpha:0.58];
+        sBannerBody.textColor = [UIColor colorWithRed:1.0 green:1.0 blue:1.0 alpha:0.85];
+    }
+    if (sBannerProgress) {
+        sBannerProgress.backgroundColor = brColor ? [brColor colorWithAlphaComponent:0.92]
+                                                  : [UIColor colorWithRed:0.0 green:0.898 blue:1.0 alpha:0.92];
+    }
+}
+
+#pragma mark - CoreAnimation Spring Engine
+
+static CAAnimation *naMakeAnim(NSString *keyPath, double fromVal, double toVal, int animKind, CGFloat speed) {
+    if (animKind == NAAnimOff) return nil;
+    CGFloat stiff = sCfg.springStiffness > 10 ? sCfg.springStiffness : 260;
+    CGFloat damp = sCfg.springDamping > 2 ? sCfg.springDamping : 17;
+
+    CABasicAnimation *anim = nil;
+    if (animKind == NAAnimSmoothEase) {
+        CABasicAnimation *basic = [CABasicAnimation animationWithKeyPath:keyPath];
+        basic.duration = speed;
+        basic.timingFunction = [CAMediaTimingFunction functionWithName:@"easeOut"];
+        anim = basic;
+    } else {
+        CASpringAnimation *sp = [CASpringAnimation animationWithKeyPath:keyPath];
+        sp.mass = 1.0;
+        if (animKind == NAAnimSpringBounce) {
+            sp.stiffness = stiff;
+            sp.damping = damp;
+            sp.duration = speed * 1.35;
+        } else if (animKind == NAAnimSnappyPop) {
+            sp.mass = 0.85;
+            sp.stiffness = stiff * 1.45;
+            sp.damping = damp * 1.25;
+            sp.duration = speed;
+        } else if (animKind == NAAnimElasticJelly) {
+            sp.stiffness = stiff * 0.95;
+            sp.damping = MAX(6.0, damp * 0.55);
+            sp.duration = speed * 1.6;
+        } else if (animKind == NAAnimSlideDrop) {
+            sp.stiffness = stiff * 1.1;
+            sp.damping = MAX(10.0, damp * 1.05);
+            sp.duration = speed * 1.2;
+        } else {
+            sp.stiffness = stiff * 1.15;
+            sp.damping = damp * 1.1;
+            sp.duration = speed * 1.15;
+        }
+        anim = sp;
+    }
+    anim.fromValue = @(fromVal);
+    anim.toValue = @(toVal);
+    anim.fillMode = @"both";
+    anim.removedOnCompletion = YES;
+    return anim;
+}
+
+static void naAnimateExpand(CALayer *layer, CGFloat pillW, CGFloat pillH, CGFloat pillCY,
+                            CGFloat targetW, CGFloat targetH, CGFloat targetCY, CGFloat targetRadius) {
+    if (!layer || sCfg.bannerAnim == NAAnimOff) return;
+    double endScale = sCfg.elevationScale > 0.5 ? sCfg.elevationScale : 1.0;
+    double sx = MAX(0.2, pillW / MAX(1.0, targetW));
+    double sy = MAX(0.2, pillH / MAX(1.0, targetH));
+    double dy = pillCY - targetCY;
+    double op = 0.25;
+    if (sCfg.bannerAnim == NAAnimZoomExpand) {
+        sx = 0.25; sy = 0.25;
+    } else if (sCfg.bannerAnim == NAAnimSlideDrop) {
+        sx = endScale; sy = endScale; dy = -targetH; op = 0.0;
+    }
+    NSArray<NSArray *> *specs = @[
+        @[@"transform.scale.x", @(sx), @(endScale)],
+        @[@"transform.scale.y", @(sy), @(endScale)],
+        @[@"transform.translation.y", @(dy), @(0.0)],
+        @[@"cornerRadius", @(pillH / 2.0), @(targetRadius)],
+        @[@"opacity", @(op), @(1.0)],
+    ];
+    for (NSArray *sp in specs) {
+        CAAnimation *a = naMakeAnim(sp[0], [sp[1] doubleValue], [sp[2] doubleValue], sCfg.bannerAnim, sCfg.animSpeed);
+        if (a) [layer addAnimation:a forKey:[@"na_exp_" stringByAppendingString:sp[0]]];
+    }
+}
+
+static void naAnimateCollapse(CALayer *layer, CGFloat pillW, CGFloat pillH, CGFloat pillCY,
+                              CGFloat targetW, CGFloat targetH, CGFloat targetCY, CGFloat targetRadius) {
+    if (!layer || sCfg.bannerAnim == NAAnimOff) return;
+    double startScale = sCfg.elevationScale > 0.5 ? sCfg.elevationScale : 1.0;
+    double sx = MAX(0.2, pillW / MAX(1.0, targetW));
+    double sy = MAX(0.2, pillH / MAX(1.0, targetH));
+    double dy = pillCY - targetCY;
+    int colKind = (sCfg.bannerAnim == NAAnimZoomExpand) ? NAAnimZoomExpand : NAAnimSmoothEase;
+    CGFloat colSpeed = MAX(0.18, sCfg.animSpeed * 0.7);
+    NSArray<NSArray *> *specs = @[
+        @[@"transform.scale.x", @(startScale), @(sx)],
+        @[@"transform.scale.y", @(startScale), @(sy)],
+        @[@"transform.translation.y", @(0.0), @(dy)],
+        @[@"cornerRadius", @(targetRadius), @(pillH / 2.0)],
+        @[@"opacity", @(1.0), @(0.0)],
+    ];
+    for (NSArray *sp in specs) {
+        CAAnimation *a = naMakeAnim(sp[0], [sp[1] doubleValue], [sp[2] doubleValue], colKind, colSpeed);
+        if (a) [layer addAnimation:a forKey:[@"na_col_" stringByAppendingString:sp[0]]];
+    }
+}
+
+static void naStartProgressBar(void) {
+    if (!sBannerProgress) return;
+    @try { [sBannerProgress.layer removeAnimationForKey:@"na_prog"]; } @catch (__unused NSException *e) {}
+    if (!sCfg.bannerShowProgress) {
+        sBannerProgress.hidden = YES;
+        return;
+    }
+    sBannerProgress.hidden = NO;
+    CABasicAnimation *anim = [CABasicAnimation animationWithKeyPath:@"transform.scale.x"];
+    anim.fromValue = @(1.0);
+    anim.toValue = @(0.0);
+    anim.duration = MAX(0.5, sCfg.bannerDuration);
+    anim.timingFunction = [CAMediaTimingFunction functionWithName:@"linear"];
+    anim.fillMode = @"both";
+    anim.removedOnCompletion = NO;
+    [sBannerProgress.layer addAnimation:anim forKey:@"na_prog"];
+}
+
+#pragma mark - Overlay Window & Layout
+
+static UIWindowScene *naForegroundScene(void) {
+    UIWindowScene *best = nil;
+    int bestScore = -1;
+    @try {
+        for (UIScene *s in [UIApplication sharedApplication].connectedScenes) {
+            if (![s isKindOfClass:[UIWindowScene class]]) continue;
+            int score = 0;
+            if (s.activationState == UISceneActivationStateForegroundActive) score += 1;
+            NSString *role = s.session.role ?: @"";
+            if ([role rangeOfString:@"Application"].location != NSNotFound) score += 2;
+            if (score > bestScore) { bestScore = score; best = (UIWindowScene *)s; }
+        }
+    } @catch (__unused NSException *e) {}
+    return best;
+}
+
+static UILabel *naMakeBadgeLabel(UIView *host) {
+    UILabel *lbl = [[UILabel alloc] init];
+    lbl.clipsToBounds = NO;
+    lbl.userInteractionEnabled = NO;
+    lbl.hidden = YES;
+    [host addSubview:lbl];
+    return lbl;
+}
+
+static BOOL ensureOverlay(void) {
+    if (sOverlayWindow) return YES;
+    @try {
+        CGRect bounds = [UIScreen mainScreen].bounds;
+        UIWindowScene *scene = naForegroundScene();
+        sOverlayWindow = scene ? [[UIWindow alloc] initWithWindowScene:scene]
+                               : [[UIWindow alloc] initWithFrame:bounds];
+        sOverlayWindow.frame = bounds;
+        sOverlayWindow.windowLevel = 100000000.0;
+        sOverlayWindow.backgroundColor = [UIColor clearColor];
+        sOverlayWindow.userInteractionEnabled = NO;
+
+        sOverlayVC = [[UIViewController alloc] init];
+        UIView *host = sOverlayVC.view;
+        host.backgroundColor = [UIColor clearColor];
+        host.userInteractionEnabled = NO;
+        sOverlayWindow.rootViewController = sOverlayVC;
+
+        sPillShadow = [[UIView alloc] init];
+        sPillShadow.userInteractionEnabled = NO;
+        sPillShadow.backgroundColor = [UIColor clearColor];
+        [host addSubview:sPillShadow];
+
+        sPillView = [[UIView alloc] init];
+        sPillView.userInteractionEnabled = NO;
+        sPillView.backgroundColor = [UIColor clearColor];
+        [sPillShadow addSubview:sPillView];
+
+        sLeftLabel = naMakeBadgeLabel(host);
+        sRightLabel = naMakeBadgeLabel(host);
+        sBottomLabel = naMakeBadgeLabel(host);
+
+        sBannerShadow = [[UIView alloc] init];
+        sBannerShadow.userInteractionEnabled = NO;
+        sBannerShadow.backgroundColor = [UIColor clearColor];
+        sBannerShadow.hidden = YES;
+        [host addSubview:sBannerShadow];
+
+        sBannerCard = [[UIView alloc] init];
+        sBannerCard.userInteractionEnabled = NO;
+        sBannerCard.backgroundColor = [UIColor colorWithRed:0.03 green:0.03 blue:0.045 alpha:0.95];
+        [sBannerShadow addSubview:sBannerCard];
+
+        sBannerIconView = [[UIImageView alloc] init];
+        sBannerIconView.clipsToBounds = YES;
+        sBannerIconView.contentMode = UIViewContentModeScaleAspectFill;
+        sBannerIconView.hidden = YES;
+        [sBannerCard addSubview:sBannerIconView];
+
+        sBannerIconFallback = [[UILabel alloc] init];
+        sBannerIconFallback.textAlignment = NSTextAlignmentCenter;
+        sBannerIconFallback.clipsToBounds = YES;
+        sBannerIconFallback.backgroundColor = [UIColor colorWithRed:0.0 green:0.58 blue:1.0 alpha:1.0];
+        sBannerIconFallback.textColor = [UIColor whiteColor];
+        sBannerIconFallback.font = [UIFont systemFontOfSize:17 weight:UIFontWeightBold];
+        [sBannerCard addSubview:sBannerIconFallback];
+
+        sBannerTitle = [[UILabel alloc] init];
+        sBannerTitle.numberOfLines = 1;
+        [sBannerCard addSubview:sBannerTitle];
+
+        sBannerTime = [[UILabel alloc] init];
+        sBannerTime.font = [UIFont systemFontOfSize:10 weight:UIFontWeightMedium];
+        sBannerTime.textAlignment = NSTextAlignmentRight;
+        sBannerTime.numberOfLines = 1;
+        [sBannerCard addSubview:sBannerTime];
+
+        sBannerBody = [[UILabel alloc] init];
+        sBannerBody.numberOfLines = 2;
+        [sBannerCard addSubview:sBannerBody];
+
+        sBannerProgress = [[UIView alloc] init];
+        sBannerProgress.userInteractionEnabled = NO;
+        sBannerProgress.layer.cornerRadius = 1.25;
+        sBannerProgress.layer.anchorPoint = CGPointMake(0.0, 0.5);
+        sBannerProgress.hidden = YES;
+        [sBannerCard addSubview:sBannerProgress];
+
+        sOverlayWindow.hidden = NO;
+#ifdef RL_TWEAK_H
+        rl_when_app_gone(sOverlayWindow, @selector(setHidden:), 1);
+#endif
+        return YES;
+    } @catch (__unused NSException *e) {
+        return NO;
+    }
+}
+
+static CGSize naHostSize(void) {
+    @try {
+        CGRect b = sOverlayVC.view.bounds;
+        if (b.size.width >= 10) return b.size;
+    } @catch (__unused NSException *e) {}
+    return [UIScreen mainScreen].bounds.size;
+}
+
+static void setIdlePillVisible(BOOL visible) {
+    if (sPillShadow) sPillShadow.hidden = !visible;
+    if (!visible) {
+        if (sLeftLabel) sLeftLabel.hidden = YES;
+        if (sRightLabel) sRightLabel.hidden = YES;
+        if (sBottomLabel) sBottomLabel.hidden = YES;
+    }
+}
+
+static void layoutBannerCard(CGFloat hostW) {
+    if (!sBannerShadow || !sBannerCard) return;
+    CGFloat bw = MIN(sCfg.bannerWidth, hostW - 16.0);
+    CGFloat bh = sCfg.bannerHeight;
+    CGFloat bx = (hostW - bw) / 2.0 + sCfg.offsetX;
+    CGFloat by = sCfg.bannerTopOffset + sCfg.offsetY;
+    sBannerShadow.frame = CGRectMake(bx, by, bw, bh);
+    sBannerCard.frame = CGRectMake(0, 0, bw, bh);
+
+    CGFloat iconSize = MIN(sCfg.bannerIconSize, MAX(20.0, bh - 16.0));
+    CGFloat iconX = 14.0;
+    CGFloat iconY = (bh - iconSize) / 2.0;
+    CGFloat iconR = MIN(sCfg.bannerIconRadius, iconSize / 2.0);
+    sBannerIconView.frame = CGRectMake(iconX, iconY, iconSize, iconSize);
+    sBannerIconView.layer.cornerRadius = iconR;
+    sBannerIconFallback.frame = CGRectMake(iconX, iconY, iconSize, iconSize);
+    sBannerIconFallback.layer.cornerRadius = iconR;
+
+    sBannerTitle.font = [UIFont systemFontOfSize:sCfg.bannerTitleSize weight:UIFontWeightSemibold];
+    sBannerBody.font = [UIFont systemFontOfSize:sCfg.bannerBodySize weight:UIFontWeightRegular];
+    sBannerBody.numberOfLines = sCfg.bannerMaxLines;
+
+    CGFloat textX = iconX + iconSize + 12.0;
+    CGFloat timeW = 42.0;
+    CGFloat titleW = MAX(60.0, bw - textX - timeW - 18.0);
+    CGFloat titleH = ceil(sCfg.bannerTitleSize * 1.35);
+    CGFloat bodyEstH = ceil(sCfg.bannerBodySize * 1.25 * MIN(sCfg.bannerMaxLines, 2));
+    CGFloat topY = MAX(8.0, (bh - (titleH + bodyEstH + 2.0)) / 2.0 - (sCfg.bannerShowProgress ? 2.0 : 0.0));
+
+    sBannerTitle.frame = CGRectMake(textX, topY, titleW, titleH);
+    sBannerTime.frame = CGRectMake(bw - timeW - 16.0, topY + 2.0, timeW, 14.0);
+    sBannerBody.frame = CGRectMake(textX, topY + titleH + 1.0, MAX(60.0, bw - textX - 18.0), MAX(18.0, bh - (topY + titleH + 7.0)));
+
+    CGFloat px = MIN(sCfg.bannerRadius * 0.6, 22.0);
+    CGFloat pw = MAX(20.0, bw - px * 2.0);
+    sBannerProgress.frame = CGRectMake(px, bh - 5.5, pw, 2.5);
+}
+
+#pragma mark - Banner Notifications
+
+static void hideIslandBanner(BOOL immediate) {
+    if (!sBannerShadow || !sBannerCard) return;
+    NSUInteger myToken = ++sBannerToken;
+    CGFloat hostW = naHostSize().width;
+    if (immediate || sCfg.bannerAnim == NAAnimOff || !sBannerActive) {
+        sBannerActive = NO;
+        sBannerShadow.hidden = YES;
+        setIdlePillVisible(!sNativeBannerShowing);
+        return;
+    }
+    CGFloat pillCY = sCfg.pillTopY + sCfg.offsetY + sCfg.height / 2.0;
+    CGFloat bw = MIN(sCfg.bannerWidth, hostW - 16.0);
+    CGFloat bh = sCfg.bannerHeight;
+    CGFloat targetCY = sCfg.bannerTopOffset + sCfg.offsetY + bh / 2.0;
+    naAnimateCollapse(sBannerShadow.layer, sCfg.width, sCfg.height, pillCY, bw, bh, targetCY, sCfg.bannerRadius);
+    naAnimateCollapse(sBannerCard.layer, sCfg.width, sCfg.height, pillCY, bw, bh, targetCY, sCfg.bannerRadius);
+
+    CGFloat delay = MAX(0.18, sCfg.animSpeed * 0.7);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (myToken != sBannerToken) return;
+        sBannerActive = NO;
+        sBannerShadow.hidden = YES;
+        setIdlePillVisible(!sNativeBannerShowing);
+        sLastTextKey = nil;
+    });
+}
+
+static void showIslandBanner(NSString *appName, NSString *title, NSString *body, UIImage *iconImg) {
+    if (!ensureOverlay()) return;
+    loadConfig();
+    if (sCfg.bannerMode == NABannerOff) return;
+    CGSize host = naHostSize();
+    if (sCfg.hideLandscape && host.width > host.height) return;
+
+    NSUInteger myToken = ++sBannerToken;
+    sBannerActive = YES;
+    sLastBannerKey = nil;
+    double nowMs = [[NSDate date] timeIntervalSince1970] * 1000.0;
+
+    setIdlePillVisible(NO);
+    layoutBannerCard(host.width);
+    applyBannerPalette(nowMs);
+    applyTwoLayerStyle(sBannerShadow.layer, sBannerCard.layer, nowMs, sCfg.bannerRadius, YES);
+    naStartProgressBar();
+
+    NSDateFormatter *tf = [[NSDateFormatter alloc] init];
+    tf.dateFormat = @"HH:mm";
+    sBannerTitle.text = title.length ? title : (appName.length ? appName : @"Thông báo");
+    sBannerTime.text = [tf stringFromDate:[NSDate date]];
+    sBannerBody.text = body ?: @"";
+
+    if (iconImg) {
+        sBannerIconView.image = iconImg;
+        sBannerIconView.hidden = NO;
+        sBannerIconFallback.hidden = YES;
+    } else {
+        sBannerIconView.hidden = YES;
+        NSString *src = appName.length ? appName : (title.length ? title : @"N");
+        sBannerIconFallback.text = [[src substringToIndex:1] uppercaseString];
+        sBannerIconFallback.hidden = NO;
+    }
+
+    sOverlayWindow.hidden = NO;
+    sBannerShadow.hidden = NO;
+
+    CGFloat pillCY = sCfg.pillTopY + sCfg.offsetY + sCfg.height / 2.0;
+    CGFloat bw = MIN(sCfg.bannerWidth, host.width - 16.0);
+    CGFloat bh = sCfg.bannerHeight;
+    CGFloat targetCY = sCfg.bannerTopOffset + sCfg.offsetY + bh / 2.0;
+    naAnimateExpand(sBannerShadow.layer, sCfg.width, sCfg.height, pillCY, bw, bh, targetCY, sCfg.bannerRadius);
+    naAnimateExpand(sBannerCard.layer, sCfg.width, sCfg.height, pillCY, bw, bh, targetCY, sCfg.bannerRadius);
+
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(sCfg.bannerDuration * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (myToken != sBannerToken) return;
+        hideIslandBanner(NO);
+    });
+}
+
+static void showNotificationRequest(NCNotificationRequest *req) {
+    if (!req) return;
+    @try {
+        NCNotificationContent *c = req.content;
+        if (!c) return;
+        NSString *header = c.header ?: @"";
+        NSString *title = c.title ?: @"";
+        NSString *subtitle = c.subtitle ?: @"";
+        NSString *message = c.message ?: @"";
+        UIImage *iconImg = nil;
+        @try {
+            NSArray *icons = c.icons;
+            if (icons.count > 0) iconImg = icons.firstObject;
+        } @catch (__unused NSException *e) {}
+        if (!iconImg) @try { iconImg = c.icon; } @catch (__unused NSException *e) {}
+
+        NSString *displayTitle = title.length ? title : (header.length ? header : @"Thông báo");
+        NSString *displayBody = subtitle.length && message.length
+            ? [NSString stringWithFormat:@"%@ · %@", subtitle, message]
+            : (message.length ? message : (subtitle.length ? subtitle : header));
+        if (!displayTitle.length && !displayBody.length) return;
+        showIslandBanner(header.length ? header : displayTitle, displayTitle, displayBody, iconImg);
+    } @catch (__unused NSException *e) {}
+}
+
+#pragma mark - Idle Pill Rendering
+
+static NSAttributedString *naAttributedSegments(NSArray<NSDictionary<NSString *, id> *> *segments, NSTextAlignment align, NSInteger *outLines) {
+    NSMutableParagraphStyle *para = [[NSMutableParagraphStyle alloc] init];
+    para.alignment = align;
+    UIColor *defFg = sAdaptiveColor ?: [UIColor whiteColor];
+    NSMutableAttributedString *out = [[NSMutableAttributedString alloc] init];
+    NSInteger breaks = 0;
+
+    for (NSDictionary<NSString *, id> *seg in segments) {
+        NSString *text = seg[@"text"];
+        if (!text.length) continue;
+        for (NSUInteger i = 0; i < text.length; i++) if ([text characterAtIndex:i] == '\n') breaks++;
+        CGFloat sz = seg[@"size"] ? MAX(5.0, [seg[@"size"] doubleValue]) : sCfg.fontSize;
+        UIFontWeight w = seg[@"weight"] ? naWeightForChoice([seg[@"weight"] intValue], UIFontWeightSemibold) : UIFontWeightSemibold;
+        UIFont *font = naFont(sz, w, [seg[@"italic"] boolValue]);
+        NSMutableDictionary *attrs = [@{ NSFontAttributeName: font, NSParagraphStyleAttributeName: para } mutableCopy];
+        UIColor *fg = naColorFromRGBA(seg[@"color"]);
+        if (fg) {
+            if (seg[@"alpha"]) fg = [fg colorWithAlphaComponent:naClamp([seg[@"alpha"] doubleValue], 0.0, 1.0)];
+            attrs[NSForegroundColorAttributeName] = fg;
+        } else if (seg[@"alpha"]) {
+            attrs[NSForegroundColorAttributeName] = [defFg colorWithAlphaComponent:naClamp([seg[@"alpha"] doubleValue], 0.0, 1.0)];
+        }
+        UIColor *bg = naColorFromRGBA(seg[@"bgcolor"]);
+        if (bg) attrs[NSBackgroundColorAttributeName] = bg;
+        if (seg[@"offsetY"]) attrs[NSBaselineOffsetAttributeName] = seg[@"offsetY"];
+        if (seg[@"kern"]) attrs[NSKernAttributeName] = seg[@"kern"];
+        [out appendAttributedString:[[NSAttributedString alloc] initWithString:text attributes:attrs]];
+    }
+    if (outLines) *outLines = 1 + breaks;
+    return out;
+}
+
+static CGSize updateBadge(UILabel *label, NSString *code, NSTextAlignment align, NSDate *now) {
+    if (!label || !code.length) { label.hidden = YES; return CGSizeZero; }
+#ifdef RL_TWEAK_H
+    NSArray *segs = prefs_nicebar_render_segments_lang(code, now, YES, sCfg.isEnglish);
+#else
+    NSArray *segs = @[@{ @"text": code }];
+#endif
+    if (!segs.count) { label.hidden = YES; return CGSizeZero; }
+    NSInteger lines = 1;
+    NSAttributedString *attr = naAttributedSegments(segs, align, &lines);
+    label.textColor = sAdaptiveColor ?: [UIColor whiteColor];
+    label.numberOfLines = lines;
+    label.textAlignment = align;
+    label.attributedText = attr;
+    label.hidden = NO;
+    CGSize fit = [label sizeThatFits:CGSizeMake(260, 120)];
+    return CGSizeMake(ceil(fit.width) + 4.0, ceil(fit.height) + 2.0);
+}
+
+static void tick(BOOL force) {
+    if (!ensureOverlay()) return;
+    loadConfig();
+    CGSize host = naHostSize();
+    if (sCfg.hideLandscape && host.width > host.height) {
+        sOverlayWindow.hidden = YES;
+        return;
+    }
+
+    CFAbsoluteTime nowAbs = CFAbsoluteTimeGetCurrent();
+    if (nowAbs - sLastSceneCheck > 2.0) {
+        sLastSceneCheck = nowAbs;
+        @try {
+            UIWindowScene *scene = sOverlayWindow.windowScene;
+            BOOL lost = !scene || scene.activationState == UISceneActivationStateUnattached;
+            if (lost) {
+                scene = naForegroundScene();
+                if (scene) sOverlayWindow.windowScene = scene;
+            }
+            if (sOverlayWindow.hidden) sOverlayWindow.hidden = NO;
+        } @catch (__unused NSException *e) {}
+    }
+
+    double nowMs = [[NSDate date] timeIntervalSince1970] * 1000.0;
+    if (sBannerActive) {
+        applyBannerPalette(nowMs);
+        applyTwoLayerStyle(sBannerShadow.layer, sBannerCard.layer, nowMs, sCfg.bannerRadius, YES);
+        return;
+    }
+    if (sNativeBannerShowing) return;
+
+    sPillShadow.hidden = NO;
+    applyTwoLayerStyle(sPillShadow.layer, sPillView.layer, nowMs, sCfg.height / 2.0, NO);
+
+    NSDate *now = [NSDate date];
+    NSString *tk = [NSString stringWithFormat:@"%d|%.1f|%@|%@|%@|%@|%lld",
+                    sCfg.isEnglish, sCfg.fontSize, sAdaptiveKey, sLeftText, sRightText, sBottomText, (long long)llround(nowMs / 1000.0)];
+    BOOL textChanged = force || !sLastTextKey || ![tk isEqualToString:sLastTextKey];
+    if (textChanged) {
+        sLastTextKey = tk;
+        sLeftSize = updateBadge(sLeftLabel, sLeftText, NSTextAlignmentRight, now);
+        sRightSize = updateBadge(sRightLabel, sRightText, NSTextAlignmentLeft, now);
+        sBottomSize = updateBadge(sBottomLabel, sBottomText, NSTextAlignmentCenter, now);
+    }
+
+    NSString *lk = [NSString stringWithFormat:@"%.0f,%.0f|%.1f,%.1f,%.1f,%.1f,%.1f|%.2f|%.0f,%.0f|%.0f,%.0f|%.0f,%.0f",
+                    host.width, host.height, sCfg.width, sCfg.height, sCfg.pillTopY, sCfg.offsetX, sCfg.offsetY, sCfg.pillBgAlpha,
+                    sLeftSize.width, sLeftSize.height, sRightSize.width, sRightSize.height, sBottomSize.width, sBottomSize.height];
+    if (force || textChanged || !sLastLayoutKey || ![lk isEqualToString:sLastLayoutKey]) {
+        sLastLayoutKey = lk;
+        CGFloat px = (host.width - sCfg.width) / 2.0 + sCfg.offsetX;
+        CGFloat py = sCfg.pillTopY + sCfg.offsetY;
+        sPillShadow.frame = CGRectMake(px, py, sCfg.width, sCfg.height);
+        sPillView.frame = CGRectMake(0, 0, sCfg.width, sCfg.height);
+        sPillView.backgroundColor = sCfg.pillBgAlpha > 0.001
+            ? [UIColor colorWithRed:0 green:0 blue:0 alpha:sCfg.pillBgAlpha]
+            : [UIColor clearColor];
+        if (sLeftSize.width > 0)
+            sLeftLabel.frame = CGRectMake(px - sLeftSize.width - 6.0, py + (sCfg.height - sLeftSize.height) / 2.0, sLeftSize.width, sLeftSize.height);
+        if (sRightSize.width > 0)
+            sRightLabel.frame = CGRectMake(px + sCfg.width + 6.0, py + (sCfg.height - sRightSize.height) / 2.0, sRightSize.width, sRightSize.height);
+        if (sBottomSize.width > 0)
+            sBottomLabel.frame = CGRectMake((host.width - sBottomSize.width) / 2.0 + sCfg.offsetX, py + sCfg.height + 3.0, sBottomSize.width, sBottomSize.height);
+    }
+}
+
+#pragma mark - Hooks
+
+%group NiceApertureGroup
+
+%hook STUIStatusBarStringView
+
+- (void)applyStyleAttributes:(id)arg1 {
+    %orig;
+    if (!arg1) return;
+    CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+    if (now - sLastAdaptiveCheck < 0.2) return;
+    sLastAdaptiveCheck = now;
+    @try {
+        id c = [arg1 valueForKey:@"textColor"];
+        if ([c isKindOfClass:[UIColor class]]) {
+            NSString *desc = [c description] ?: @"";
+            if (![desc isEqualToString:sAdaptiveKey]) {
+                sAdaptiveColor = c;
+                sAdaptiveKey = desc;
+                if (sLeftLabel) sLeftLabel.textColor = c;
+                if (sRightLabel) sRightLabel.textColor = c;
+                if (sBottomLabel) sBottomLabel.textColor = c;
+                sLastPillKey = nil;
+                tick(YES);
+            }
+        }
+    } @catch (__unused NSException *e) {}
+}
+
+%end
+
+%hook SBNotificationBannerDestination
+
+- (void)postNotificationRequest:(NCNotificationRequest *)request {
+    %orig;
+    loadConfig();
+    if (sCfg.bannerMode == NABannerIslandCapsule) {
+        sLastNotifPostedAt = CFAbsoluteTimeGetCurrent();
+        showNotificationRequest(request);
+    }
+}
+
+%end
+
+%hook NCNotificationShortLookViewController
+
+- (void)viewWillAppear:(BOOL)animated {
+    %orig;
+    loadConfig();
+    if (sCfg.bannerMode == NABannerIslandCapsule) {
+        @try {
+            UIView *v = self.view;
+            if (v) { v.alpha = 0.0; v.hidden = YES; }
+        } @catch (__unused NSException *e) {}
+        if (CFAbsoluteTimeGetCurrent() - sLastNotifPostedAt > 0.9) {
+            NCNotificationRequest *req = nil;
+            @try { req = self.notificationRequest; } @catch (__unused NSException *e) {}
+            showNotificationRequest(req);
+        }
+    } else if (sCfg.bannerMode == NABannerMorphNative) {
+        sNativeBannerShowing = YES;
+        setIdlePillVisible(NO);
+        @try {
+            UIView *v = self.view;
+            if (v && v.layer) {
+                CGRect b = v.bounds;
+                CGFloat tw = b.size.width > 10 ? b.size.width : sCfg.bannerWidth;
+                CGFloat th = b.size.height > 10 ? b.size.height : sCfg.bannerHeight;
+                sLastBannerKey = nil;
+                applyTwoLayerStyle(v.layer, v.layer, [[NSDate date] timeIntervalSince1970] * 1000.0, sCfg.bannerRadius, YES);
+                naAnimateExpand(v.layer, sCfg.width, sCfg.height, sCfg.pillTopY + sCfg.offsetY + sCfg.height / 2.0,
+                                tw, th, sCfg.bannerTopOffset + sCfg.offsetY + th / 2.0, sCfg.bannerRadius);
+            }
+        } @catch (__unused NSException *e) {}
+    }
+}
+
+- (void)viewWillDisappear:(BOOL)animated {
+    %orig;
+    loadConfig();
+    if (sCfg.bannerMode == NABannerMorphNative) {
+        sNativeBannerShowing = NO;
+        if (!sBannerActive) setIdlePillVisible(YES);
+    }
+}
+
+%end
+
+%end
+
+%ctor {
+    %init(NiceApertureGroup);
+
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        loadConfig();
+        sLastTestBanner = sCfg.testBanner;
+        tick(YES);
+        if (!sTimer) {
+            sTimer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
+            dispatch_source_set_timer(sTimer,
+                                      dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.2 * NSEC_PER_SEC)),
+                                      (uint64_t)(0.15 * NSEC_PER_SEC),
+                                      (uint64_t)(0.05 * NSEC_PER_SEC));
+            dispatch_source_set_event_handler(sTimer, ^{ tick(NO); });
+            dispatch_resume(sTimer);
+        }
+    });
+
+#ifdef RL_TWEAK_H
+    rl_pref_changed("NiceAperture", ^{
+        loadConfig();
+        BOOL shouldTest = sCfg.testBanner && !sLastTestBanner;
+        sLastTestBanner = sCfg.testBanner;
+        sLastPillKey = nil;
+        sLastBannerKey = nil;
+        sLastTextKey = nil;
+        sLastLayoutKey = nil;
+        if (shouldTest) {
+            showIslandBanner(@"NiceAperture",
+                             @"NiceAperture · Dynamic Island",
+                             @"Thông báo bung từ Đảo với hiệu ứng 3D Shadow & Spring!",
+                             nil);
+            return;
+        }
+        if (sCfg.bannerMode == NABannerOff && sBannerActive) {
+            hideIslandBanner(YES);
+        }
+        tick(YES);
+    });
+#endif
+}

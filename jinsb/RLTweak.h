@@ -57,6 +57,7 @@ void rl_pref_changed(const char *tweak, void (^handler)(void));
 NSString *prefs_nicebar_render_line(NSString *pattern, NSDate *now, BOOL useAutoupdatingLocale);
 BOOL prefs_parse_color(NSString *spec, CGFloat *r, CGFloat *g, CGFloat *b, CGFloat *a);
 NSArray<NSDictionary<NSString *, id> *> *prefs_nicebar_render_segments(NSString *code, NSDate *now, BOOL useAutoupdatingLocale);
+NSArray<NSDictionary<NSString *, id> *> *prefs_nicebar_render_segments_lang(NSString *code, NSDate *now, BOOL useAutoupdatingLocale, BOOL isEnglish);
 // A pointer that SpringBoard gave as plain data (a CGColor, a CGImage, ...) as an object that stands for it here. Needed
 // before such a pointer goes into an array or is kept: as it is, it is an address in SpringBoard, not an object.
 id rl_object_for_pointer(const void *remote);

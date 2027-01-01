@@ -1,0 +1,9 @@
+Package: com.hoanmaster321.niceaperture
+Name: NiceAperture
+Version: 1.2.0
+Architecture: iphoneos-arm64
+Description: Dynamic Island Banner-to-Island notifications with 3D shadows, spring animations, and Vietnamese + Lunar info pill
+Maintainer: hoanmaster321
+Author: hoanmaster321
+Section: Tweaks
+Depends: mobilesubstrate (>= 0.9.5000)

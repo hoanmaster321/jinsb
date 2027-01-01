@@ -25,6 +25,7 @@ BOOL prefs_parse_color(NSString *spec, CGFloat *r, CGFloat *g, CGFloat *b, CGFlo
 // @"italic" (NSNumber BOOL), @"color" (@[r,g,b,a]), @"bgcolor" (@[r,g,b,a]),
 // @"alpha" (NSNumber CGFloat), @"offsetY" (NSNumber CGFloat), @"kern" (NSNumber CGFloat).
 NSArray<NSDictionary<NSString *, id> *> *prefs_nicebar_render_segments(NSString *code, NSDate *now, BOOL useAutoupdatingLocale);
+NSArray<NSDictionary<NSString *, id> *> *prefs_nicebar_render_segments_lang(NSString *code, NSDate *now, BOOL useAutoupdatingLocale, BOOL isEnglish);
 NSArray<NSDictionary<NSString *, NSString *> *> *prefs_nicebar_presets(void);
 
 // for the tweaks (declared again in RLTweak.h)

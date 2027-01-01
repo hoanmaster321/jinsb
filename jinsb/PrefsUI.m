@@ -97,6 +97,25 @@
     NSMutableDictionary<NSString *, NSString *> *_liveText;
     NSMutableDictionary<NSString *, UIView *> *_swatches;
     NSTimer *_previewTimer;
+    // NiceAperture interactive live preview views
+    NSInteger _naPreviewMode; // 0 = Idle, 1 = Banner
+    UISegmentedControl *_naModeControl;
+    UIView *_naStage;
+    UIView *_naIdleGroup;
+    UIView *_naPillShadow;
+    UIView *_naPillInner;
+    UILabel *_naLeftLabel;
+    UILabel *_naRightLabel;
+    UILabel *_naBottomLabel;
+    UIView *_naBannerGroup;
+    UIView *_naBannerShadow;
+    UIView *_naBannerCard;
+    UILabel *_naBannerIcon;
+    UILabel *_naBannerTitle;
+    UILabel *_naBannerTime;
+    UILabel *_naBannerBody;
+    UIView *_naBannerProgress;
+    UIColor *_naLastBorderColor;
 }
 - (instancetype)initWithTweak:(NSString *)tweak {
     if ((self = [super initWithStyle:UITableViewStyleInsetGrouped])) {
@@ -116,8 +135,11 @@
 - (BOOL)isNiceBarTweak {
     return [_tweak isEqualToString:@"NiceBar"] || [_tweak isEqualToString:@"com.hoanmaster321.nicebar"];
 }
+- (BOOL)isNiceApertureTweak {
+    return [_tweak isEqualToString:@"NiceAperture"] || [_tweak isEqualToString:@"com.hoanmaster321.niceaperture"];
+}
 - (BOOL)hasPreview {
-    return [_tweak isEqualToString:@"2nd"] || [self isNiceBarTweak];
+    return [_tweak isEqualToString:@"2nd"] || [self isNiceBarTweak] || [self isNiceApertureTweak];
 }
 - (void)viewDidLoad {
     [super viewDidLoad];
@@ -133,11 +155,16 @@
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
     [self refreshPreview];
-    if ([self isNiceBarTweak] && !_previewTimer) {
+    if (([self isNiceBarTweak] || [self isNiceApertureTweak]) && !_previewTimer) {
+        NSTimeInterval interval = [self isNiceApertureTweak] ? 0.12 : 1.0;
         __weak typeof(self) me = self;
-        _previewTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 repeats:YES block:^(NSTimer *timer) {
+        _previewTimer = [NSTimer scheduledTimerWithTimeInterval:interval repeats:YES block:^(NSTimer *timer) {
             TweakPrefsViewController *strong = me;
             if (!strong) { [timer invalidate]; return; }
+            if ([strong isNiceApertureTweak]) {
+                NSString *bs = [prefs_get(strong->_tweak, @"borderStyle") description];
+                if (![bs isEqualToString:@"Rainbow"] && ![bs isEqualToString:@"Pink Pulse"]) return;
+            }
             [strong refreshPreview];
         }];
     }
@@ -157,8 +184,15 @@
         header.frame = f;
         self.tableView.tableHeaderView = header;
     }
+    if ([self isNiceApertureTweak] && _naStage) {
+        [self layoutNiceAperturePreview];
+    }
 }
 - (void)setupPreviewHeader {
+    if ([self isNiceApertureTweak]) {
+        [self setupNiceAperturePreviewHeader];
+        return;
+    }
     UIView *container = [[UIView alloc] initWithFrame:CGRectMake(0, 0, self.tableView.bounds.size.width ?: 320, 132)];
 
     UIView *card = [UIView new];
@@ -198,6 +232,526 @@
     ]];
 
     self.tableView.tableHeaderView = container;
+}
+static void na_preview_hsl(CGFloat h, CGFloat s, CGFloat l, CGFloat *r, CGFloat *g, CGFloat *b) {
+    CGFloat hue = fmod(h, 360.0);
+    if (hue < 0) hue += 360.0;
+    CGFloat c = (1.0 - fabs(2.0 * l - 1.0)) * s;
+    CGFloat x = c * (1.0 - fabs(fmod(hue / 60.0, 2.0) - 1.0));
+    CGFloat m = l - c / 2.0;
+    CGFloat rr = 0, gg = 0, bb = 0;
+    if (hue < 60) { rr = c; gg = x; }
+    else if (hue < 120) { rr = x; gg = c; }
+    else if (hue < 180) { gg = c; bb = x; }
+    else if (hue < 240) { gg = x; bb = c; }
+    else if (hue < 300) { rr = x; bb = c; }
+    else { rr = c; bb = x; }
+    *r = rr + m; *g = gg + m; *b = bb + m;
+}
+static NSDictionary<NSString *, NSDictionary *> *na_preset_values(void) {
+    return @{
+        @"Rainbow Ring": @{ @"borderStyle": @"Rainbow", @"borderWidth": @2.0, @"leftText": @"", @"rightText": @"", @"bottomText": @"" },
+        @"Battery Ring": @{ @"borderStyle": @"Battery", @"borderWidth": @2.0, @"leftText": @"", @"rightText": @"(text={bat}{chg},size=10,bold=1)", @"bottomText": @"" },
+        @"VIP Gold": @{ @"borderStyle": @"VIP Gold", @"borderWidth": @2.0, @"leftText": @"(text=\"★ VIP\",size=9.5,color=#FFD700,bold=1)", @"rightText": @"(text={bat}{chg},size=9.5,color=#FFD700,bold=1)", @"bottomText": @"" },
+        @"Lịch Âm Island": @{ @"borderStyle": @"Neon Cyan", @"borderWidth": @2.0, @"leftText": @"(text={am},size=9.5,color=#FFD700,bold=1)", @"rightText": @"(text={bat}{chg},size=9.5,color=#34C759,bold=1)", @"bottomText": @"(text=E dd/MM · {amfull},size=9,bold=1)" },
+        @"Clock + Lunar": @{ @"borderStyle": @"Rainbow", @"borderWidth": @2.0, @"leftText": @"", @"rightText": @"", @"bottomText": @"(text=HH:mm,size=11,bold=1)(text=\" · \",size=9,alpha=0.7)(text=E dd/MM · {am},size=9.5)" },
+        @"Neon Cyber": @{ @"borderStyle": @"Pink Pulse", @"borderWidth": @2.0, @"leftText": @"", @"rightText": @"", @"bottomText": @"(text=HH:mm:ss,size=10.5,color=#00E5FF,bold=1)(text=\" · \",size=9)(text={bat}{chg},size=9.5,color=#FF2D55,bold=1)" },
+        @"Minimal Glow": @{ @"borderStyle": @"Solid", @"borderColor": @"auto", @"borderWidth": @1.5, @"leftText": @"", @"rightText": @"", @"bottomText": @"" },
+    };
+}
+- (id)naVal:(NSString *)key {
+    if (_liveText[key] != nil) return _liveText[key];
+    return prefs_get(_tweak, key);
+}
+- (double)naNum:(NSString *)key fallback:(double)fb {
+    id v = [self naVal:key];
+    return v ? [v doubleValue] : fb;
+}
+- (NSString *)naStr:(NSString *)key fallback:(NSString *)fb {
+    id v = [self naVal:key];
+    return v ? [v description] : fb;
+}
+- (void)setupNiceAperturePreviewHeader {
+    _naPreviewMode = 0;
+    UIView *container = [[UIView alloc] initWithFrame:CGRectMake(0, 0, self.tableView.bounds.size.width ?: 360, 204)];
+
+    UIView *card = [UIView new];
+    card.translatesAutoresizingMaskIntoConstraints = NO;
+    card.backgroundColor = UIColor.secondarySystemGroupedBackgroundColor;
+    card.layer.cornerRadius = 16;
+    card.layer.cornerCurve = kCACornerCurveContinuous;
+    card.clipsToBounds = YES;
+    [container addSubview:card];
+
+    UILabel *caption = [UILabel new];
+    caption.translatesAutoresizingMaskIntoConstraints = NO;
+    caption.text = [NSString stringWithFormat:@"%@ · DYNAMIC ISLAND", [T(@"Preview") uppercaseString]];
+    caption.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightSemibold];
+    caption.textColor = UIColor.secondaryLabelColor;
+    [caption setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+    _previewCaption = caption;
+
+    _naModeControl = [[UISegmentedControl alloc] initWithItems:@[T(@"Idle"), T(@"Banner")]];
+    _naModeControl.selectedSegmentIndex = 0;
+    _naModeControl.translatesAutoresizingMaskIntoConstraints = NO;
+    __weak typeof(self) me = self;
+    [_naModeControl addAction:[UIAction actionWithHandler:^(UIAction *a) {
+        TweakPrefsViewController *strong = me;
+        if (!strong) return;
+        strong->_naPreviewMode = strong->_naModeControl.selectedSegmentIndex;
+        [strong refreshNiceAperturePreview];
+        if (strong->_naPreviewMode == 1) [strong playNiceAperturePreviewAnimation];
+    }] forControlEvents:UIControlEventValueChanged];
+
+    UIButtonConfiguration *ac = [UIButtonConfiguration tintedButtonConfiguration];
+    ac.title = T(@"Anim");
+    ac.image = [UIImage systemImageNamed:@"play.fill" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:10 weight:UIImageSymbolWeightBold]];
+    ac.imagePadding = 3;
+    ac.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
+    ac.buttonSize = UIButtonConfigurationSizeMini;
+    UIButton *animBtn = [UIButton buttonWithConfiguration:ac primaryAction:[UIAction actionWithHandler:^(UIAction *a) {
+        TweakPrefsViewController *strong = me;
+        if (!strong) return;
+        if (strong->_naPreviewMode != 1) {
+            strong->_naPreviewMode = 1;
+            strong->_naModeControl.selectedSegmentIndex = 1;
+            [strong refreshNiceAperturePreview];
+        }
+        [strong playNiceAperturePreviewAnimation];
+    }]];
+    animBtn.translatesAutoresizingMaskIntoConstraints = NO;
+    [animBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+
+    UIStackView *topBar = [[UIStackView alloc] initWithArrangedSubviews:@[caption, _naModeControl, animBtn]];
+    topBar.axis = UILayoutConstraintAxisHorizontal;
+    topBar.alignment = UIStackViewAlignmentCenter;
+    topBar.spacing = 8;
+    topBar.translatesAutoresizingMaskIntoConstraints = NO;
+    [card addSubview:topBar];
+
+    _naStage = [UIView new];
+    _naStage.translatesAutoresizingMaskIntoConstraints = NO;
+    _naStage.backgroundColor = UIColor.tertiarySystemFillColor;
+    _naStage.layer.cornerRadius = 12;
+    _naStage.layer.cornerCurve = kCACornerCurveContinuous;
+    _naStage.layer.borderWidth = 0.5;
+    _naStage.layer.borderColor = UIColor.separatorColor.CGColor;
+    _naStage.clipsToBounds = YES;
+    [card addSubview:_naStage];
+
+    // Idle pill preview hierarchy
+    _naIdleGroup = [UIView new];
+    [_naStage addSubview:_naIdleGroup];
+
+    _naPillShadow = [UIView new];
+    _naPillShadow.backgroundColor = UIColor.clearColor;
+    [_naIdleGroup addSubview:_naPillShadow];
+
+    _naPillInner = [UIView new];
+    _naPillInner.backgroundColor = [UIColor colorWithRed:0.04 green:0.04 blue:0.06 alpha:0.94];
+    [_naPillShadow addSubview:_naPillInner];
+
+    _naLeftLabel = [UILabel new];
+    _naLeftLabel.textAlignment = NSTextAlignmentRight;
+    [_naIdleGroup addSubview:_naLeftLabel];
+
+    _naRightLabel = [UILabel new];
+    _naRightLabel.textAlignment = NSTextAlignmentLeft;
+    [_naIdleGroup addSubview:_naRightLabel];
+
+    _naBottomLabel = [UILabel new];
+    _naBottomLabel.textAlignment = NSTextAlignmentCenter;
+    [_naIdleGroup addSubview:_naBottomLabel];
+
+    // Banner preview hierarchy
+    _naBannerGroup = [UIView new];
+    _naBannerGroup.hidden = YES;
+    [_naStage addSubview:_naBannerGroup];
+
+    _naBannerShadow = [UIView new];
+    _naBannerShadow.backgroundColor = UIColor.clearColor;
+    [_naBannerGroup addSubview:_naBannerShadow];
+
+    _naBannerCard = [UIView new];
+    _naBannerCard.backgroundColor = [UIColor colorWithRed:0.03 green:0.03 blue:0.045 alpha:0.95];
+    [_naBannerShadow addSubview:_naBannerCard];
+
+    _naBannerIcon = [UILabel new];
+    _naBannerIcon.text = @"N";
+    _naBannerIcon.textAlignment = NSTextAlignmentCenter;
+    _naBannerIcon.textColor = UIColor.whiteColor;
+    _naBannerIcon.backgroundColor = [UIColor colorWithRed:0.0 green:0.58 blue:1.0 alpha:1.0];
+    _naBannerIcon.clipsToBounds = YES;
+    [_naBannerCard addSubview:_naBannerIcon];
+
+    _naBannerTitle = [UILabel new];
+    _naBannerTitle.text = @"NiceAperture · Dynamic Island";
+    _naBannerTitle.numberOfLines = 1;
+    [_naBannerCard addSubview:_naBannerTitle];
+
+    _naBannerTime = [UILabel new];
+    _naBannerTime.textAlignment = NSTextAlignmentRight;
+    _naBannerTime.numberOfLines = 1;
+    [_naBannerCard addSubview:_naBannerTime];
+
+    _naBannerBody = [UILabel new];
+    _naBannerBody.text = @"Thông báo bung từ Đảo với đổ bóng 3D & hiệu ứng Spring!";
+    [_naBannerCard addSubview:_naBannerBody];
+
+    _naBannerProgress = [UIView new];
+    _naBannerProgress.layer.cornerRadius = 1.25;
+    _naBannerProgress.layer.anchorPoint = CGPointMake(0.0, 0.5);
+    [_naBannerCard addSubview:_naBannerProgress];
+
+    [NSLayoutConstraint activateConstraints:@[
+        [card.topAnchor constraintEqualToAnchor:container.topAnchor constant:12],
+        [card.bottomAnchor constraintEqualToAnchor:container.bottomAnchor constant:-4],
+        [card.leadingAnchor constraintEqualToAnchor:container.layoutMarginsGuide.leadingAnchor constant:12],
+        [card.trailingAnchor constraintEqualToAnchor:container.layoutMarginsGuide.trailingAnchor constant:-12],
+        [topBar.topAnchor constraintEqualToAnchor:card.topAnchor constant:10],
+        [topBar.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:12],
+        [topBar.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-12],
+        [topBar.heightAnchor constraintEqualToConstant:28],
+        [_naModeControl.widthAnchor constraintEqualToConstant:118],
+        [_naStage.topAnchor constraintEqualToAnchor:topBar.bottomAnchor constant:8],
+        [_naStage.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:12],
+        [_naStage.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-12],
+        [_naStage.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-10],
+    ]];
+
+    self.tableView.tableHeaderView = container;
+}
+- (UIColor *)naResolvePreviewBorderColor:(double)nowMs {
+    NSString *style = [self naStr:@"borderStyle" fallback:@"Rainbow"];
+    double spd = MAX(0.25, [self naNum:@"rainbowSpeed" fallback:1.5]);
+    if ([style isEqualToString:@"Off"]) return nil;
+    if ([style isEqualToString:@"Rainbow"]) {
+        CGFloat r = 0, g = 0, b = 0;
+        na_preview_hsl(fmod((nowMs / 37.5) * spd, 360.0), 1.0, 0.56, &r, &g, &b);
+        return [UIColor colorWithRed:r green:g blue:b alpha:1.0];
+    }
+    if ([style isEqualToString:@"Battery"]) return [UIColor colorWithRed:0.204 green:0.78 blue:0.349 alpha:1.0];
+    if ([style isEqualToString:@"Neon Cyan"]) return [UIColor colorWithRed:0.0 green:0.898 blue:1.0 alpha:1.0];
+    if ([style isEqualToString:@"VIP Gold"]) return [UIColor colorWithRed:1.0 green:0.843 blue:0.0 alpha:1.0];
+    if ([style isEqualToString:@"Pink Pulse"]) {
+        CGFloat al = 0.65 + 0.35 * sin((nowMs / 525.0) * spd);
+        return [UIColor colorWithRed:1.0 green:0.176 blue:0.333 alpha:al];
+    }
+    if ([style isEqualToString:@"Emerald"]) return [UIColor colorWithRed:0.063 green:0.725 blue:0.506 alpha:1.0];
+    if ([style isEqualToString:@"Ice Blue"]) return [UIColor colorWithRed:0.22 green:0.741 blue:0.973 alpha:1.0];
+    if ([style isEqualToString:@"Solid"]) {
+        CGFloat r = 0, g = 0, b = 0, a = 1;
+        if (prefs_parse_color([self naStr:@"borderColor" fallback:@"#00E5FF"], &r, &g, &b, &a)) {
+            return [UIColor colorWithRed:r green:g blue:b alpha:a];
+        }
+        return UIColor.labelColor;
+    }
+    return [UIColor colorWithRed:0.0 green:0.898 blue:1.0 alpha:1.0];
+}
+- (void)naApplyTwoLayerStyleToOuter:(CALayer *)outer inner:(CALayer *)inner radius:(CGFloat)radius scale:(CGFloat)scale nowMs:(double)nowMs {
+    UIColor *borderColor = [self naResolvePreviewBorderColor:nowMs];
+    _naLastBorderColor = borderColor;
+    NSString *shadowMode = [self naStr:@"shadowMode" fallback:@"3D Dark + Glow"];
+    CGFloat bw = [self naNum:@"borderWidth" fallback:2.0] * scale;
+    CGFloat shOp = MAX(0, MIN(1, [self naNum:@"shadowOpacity" fallback:0.78]));
+    CGFloat glowR = MAX(0, [self naNum:@"glowRadius" fallback:14]) * scale;
+    CGFloat glowInt = MAX(0, MIN(1, [self naNum:@"glowIntensity" fallback:0.75]));
+    CGFloat shX = [self naNum:@"shadowOffsetX" fallback:0] * scale;
+    CGFloat shY = [self naNum:@"shadowOffsetY" fallback:8] * scale;
+
+    UIColor *shColor = UIColor.blackColor;
+    if ([shadowMode isEqualToString:@"Neon Border Glow"]) shColor = borderColor ?: UIColor.blackColor;
+    else if ([shadowMode isEqualToString:@"Custom Color"]) {
+        CGFloat r = 0, g = 0, b = 0, a = 1;
+        if (prefs_parse_color([self naStr:@"shadowColor" fallback:@"#000000"], &r, &g, &b, &a)) {
+            shColor = [UIColor colorWithRed:r green:g blue:b alpha:a];
+        }
+    }
+
+    inner.cornerRadius = radius;
+    inner.cornerCurve = kCACornerCurveContinuous;
+    if (borderColor && bw > 0) {
+        inner.borderWidth = bw;
+        inner.borderColor = borderColor.CGColor;
+        BOOL hasGlow = [shadowMode isEqualToString:@"3D Dark + Glow"] || [shadowMode isEqualToString:@"Neon Border Glow"] || [shadowMode isEqualToString:@"Dual 3D + Rim"];
+        if (hasGlow && glowR > 0 && glowInt > 0.001) {
+            inner.shadowColor = borderColor.CGColor;
+            inner.shadowOffset = CGSizeZero;
+            if ([shadowMode isEqualToString:@"Neon Border Glow"]) {
+                inner.shadowRadius = glowR;
+                inner.shadowOpacity = (float)MIN(1.0, shOp * glowInt);
+            } else if ([shadowMode isEqualToString:@"Dual 3D + Rim"]) {
+                inner.shadowRadius = MAX(3.0, glowR * 0.75);
+                inner.shadowOpacity = (float)glowInt;
+            } else {
+                inner.shadowRadius = MAX(3.0, glowR * 0.65);
+                inner.shadowOpacity = (float)MIN(0.9, shOp * glowInt);
+            }
+        } else {
+            inner.shadowOpacity = 0;
+        }
+    } else {
+        inner.borderWidth = 0;
+        inner.shadowOpacity = 0;
+    }
+
+    outer.masksToBounds = NO;
+    BOOL has3D = ([shadowMode isEqualToString:@"3D Dark + Glow"] || [shadowMode isEqualToString:@"3D Black Shadow"] || [shadowMode isEqualToString:@"Dual 3D + Rim"] || [shadowMode isEqualToString:@"Custom Color"]) && shOp > 0.001 && glowR > 0;
+    if (has3D) {
+        outer.shadowColor = shColor.CGColor;
+        outer.shadowOffset = CGSizeMake(shX, shY);
+        outer.shadowRadius = glowR;
+        outer.shadowOpacity = (float)shOp;
+    } else {
+        outer.shadowOpacity = 0;
+    }
+}
+- (void)layoutNiceAperturePreview {
+    if (!_naStage) return;
+    CGRect stageB = _naStage.bounds;
+    if (stageB.size.width < 20) return;
+    double nowMs = [[NSDate date] timeIntervalSince1970] * 1000.0;
+    _naIdleGroup.frame = stageB;
+    _naBannerGroup.frame = stageB;
+    _naIdleGroup.hidden = (_naPreviewMode != 0);
+    _naBannerGroup.hidden = (_naPreviewMode != 1);
+
+    if (_naPreviewMode == 0) {
+        CGFloat pillW = MAX(90, [self naNum:@"width" fallback:126]);
+        CGFloat pillH = MAX(22, [self naNum:@"height" fallback:37]);
+        CGFloat sc = MIN(1.0, (stageB.size.width - 130.0) / MAX(1.0, pillW));
+        sc = MAX(0.65, MIN(1.0, sc));
+        CGFloat w = pillW * sc, h = pillH * sc;
+        CGFloat x = (stageB.size.width - w) / 2.0;
+        CGFloat hasBottom = [self naStr:@"bottomText" fallback:@""].length > 0;
+        CGFloat y = hasBottom ? MAX(16.0, (stageB.size.height - h - 22.0) / 2.0) : (stageB.size.height - h) / 2.0;
+
+        _naPillShadow.frame = CGRectMake(x, y, w, h);
+        _naPillInner.frame = CGRectMake(0, 0, w, h);
+        CGFloat bgA = MAX(0.0, MIN(1.0, [self naNum:@"pillBgAlpha" fallback:0.0]));
+        _naPillInner.backgroundColor = [UIColor colorWithRed:0.04 green:0.04 blue:0.06 alpha:(0.15 + 0.85 * bgA)];
+        [self naApplyTwoLayerStyleToOuter:_naPillShadow.layer inner:_naPillInner.layer radius:h / 2.0 scale:sc nowMs:nowMs];
+
+        BOOL isEn = [[self naStr:@"lang" fallback:@"Vietnamese"] isEqualToString:@"English"];
+        CGFloat fSize = MAX(7.0, [self naNum:@"fontSize" fallback:10.0]);
+        NSDate *now = [NSDate date];
+        NSString *lt = [self naStr:@"leftText" fallback:@""];
+        NSString *rt = [self naStr:@"rightText" fallback:@""];
+        NSString *bt = [self naStr:@"bottomText" fallback:@""];
+
+        if (lt.length) {
+            NSInteger lines = 1;
+            _naLeftLabel.attributedText = nicebar_attributed_from_segments(prefs_nicebar_render_segments_lang(lt, now, YES, isEn), fSize, UIFontWeightSemibold, UIColor.labelColor, 0, 0, NSTextAlignmentRight, &lines);
+            _naLeftLabel.numberOfLines = lines;
+            CGSize fit = [_naLeftLabel sizeThatFits:CGSizeMake(120, 44)];
+            _naLeftLabel.frame = CGRectMake(x - fit.width - 8, y + (h - fit.height) / 2.0, fit.width + 2, fit.height + 2);
+            _naLeftLabel.hidden = NO;
+        } else _naLeftLabel.hidden = YES;
+
+        if (rt.length) {
+            NSInteger lines = 1;
+            _naRightLabel.attributedText = nicebar_attributed_from_segments(prefs_nicebar_render_segments_lang(rt, now, YES, isEn), fSize, UIFontWeightSemibold, UIColor.labelColor, 0, 0, NSTextAlignmentLeft, &lines);
+            _naRightLabel.numberOfLines = lines;
+            CGSize fit = [_naRightLabel sizeThatFits:CGSizeMake(120, 44)];
+            _naRightLabel.frame = CGRectMake(x + w + 8, y + (h - fit.height) / 2.0, fit.width + 2, fit.height + 2);
+            _naRightLabel.hidden = NO;
+        } else _naRightLabel.hidden = YES;
+
+        if (bt.length) {
+            NSInteger lines = 1;
+            _naBottomLabel.attributedText = nicebar_attributed_from_segments(prefs_nicebar_render_segments_lang(bt, now, YES, isEn), fSize, UIFontWeightSemibold, UIColor.labelColor, 0, 0, NSTextAlignmentCenter, &lines);
+            _naBottomLabel.numberOfLines = lines;
+            CGSize fit = [_naBottomLabel sizeThatFits:CGSizeMake(stageB.size.width - 20, 52)];
+            _naBottomLabel.frame = CGRectMake((stageB.size.width - fit.width) / 2.0, y + h + 6, fit.width + 4, fit.height + 2);
+            _naBottomLabel.hidden = NO;
+        } else _naBottomLabel.hidden = YES;
+    } else {
+        CGFloat rawW = MAX(220, [self naNum:@"bannerWidth" fallback:340]);
+        CGFloat rawH = MAX(54, [self naNum:@"bannerHeight" fallback:74]);
+        CGFloat sc = MIN(1.0, MIN((stageB.size.width - 30.0) / rawW, (stageB.size.height - 28.0) / rawH));
+        CGFloat bw = rawW * sc, bh = rawH * sc;
+        CGFloat bx = (stageB.size.width - bw) / 2.0;
+        CGFloat by = (stageB.size.height - bh) / 2.0;
+        CGFloat bRadius = [self naNum:@"bannerRadius" fallback:32] * sc;
+
+        _naBannerShadow.frame = CGRectMake(bx, by, bw, bh);
+        _naBannerCard.frame = CGRectMake(0, 0, bw, bh);
+        [self naApplyTwoLayerStyleToOuter:_naBannerShadow.layer inner:_naBannerCard.layer radius:bRadius scale:sc nowMs:nowMs];
+
+        NSString *bgStyle = [self naStr:@"bannerBgStyle" fallback:@"OLED Black"];
+        CGFloat bgAlpha = MAX(0.3, MIN(1.0, [self naNum:@"bannerBgAlpha" fallback:0.95]));
+        BOOL lightBg = NO;
+        UIColor *bgCol = [UIColor colorWithRed:0.03 green:0.03 blue:0.045 alpha:bgAlpha];
+        if ([bgStyle isEqualToString:@"Dark Glass"]) {
+            bgCol = [UIColor colorWithRed:0.12 green:0.13 blue:0.16 alpha:MIN(0.88, bgAlpha)];
+        } else if ([bgStyle isEqualToString:@"Light Glass"]) {
+            bgCol = [UIColor colorWithRed:0.95 green:0.96 blue:0.98 alpha:MIN(0.92, bgAlpha)];
+            lightBg = YES;
+        } else if ([bgStyle isEqualToString:@"Tinted Border"]) {
+            CGFloat br = 0.0, bg = 0.898, bb = 1.0, ba = 1.0;
+            if (_naLastBorderColor) [_naLastBorderColor getRed:&br green:&bg blue:&bb alpha:&ba];
+            bgCol = [UIColor colorWithRed:(0.05 * 0.84 + br * 0.16) green:(0.05 * 0.84 + bg * 0.16) blue:(0.08 * 0.84 + bb * 0.16) alpha:bgAlpha];
+        } else if ([bgStyle isEqualToString:@"Custom"]) {
+            CGFloat cr = 0.051, cg = 0.051, cb = 0.071, ca = 1.0;
+            prefs_parse_color([self naStr:@"bannerBgColor" fallback:@"#0D0D12"], &cr, &cg, &cb, &ca);
+            lightBg = (0.299 * cr + 0.587 * cg + 0.114 * cb) > 0.62;
+            bgCol = [UIColor colorWithRed:cr green:cg blue:cb alpha:bgAlpha];
+        }
+        _naBannerCard.backgroundColor = bgCol;
+
+        if (lightBg) {
+            _naBannerTitle.textColor = [UIColor colorWithRed:0.08 green:0.08 blue:0.10 alpha:1.0];
+            _naBannerTime.textColor = [UIColor colorWithRed:0.35 green:0.35 blue:0.40 alpha:0.9];
+            _naBannerBody.textColor = [UIColor colorWithRed:0.20 green:0.20 blue:0.24 alpha:0.95];
+        } else {
+            _naBannerTitle.textColor = UIColor.whiteColor;
+            _naBannerTime.textColor = [UIColor colorWithWhite:1.0 alpha:0.58];
+            _naBannerBody.textColor = [UIColor colorWithWhite:1.0 alpha:0.85];
+        }
+
+        CGFloat iconSz = MIN([self naNum:@"bannerIconSize" fallback:38] * sc, MAX(16.0, bh - 12.0));
+        CGFloat iconX = 14.0 * sc;
+        CGFloat iconY = (bh - iconSz) / 2.0;
+        _naBannerIcon.frame = CGRectMake(iconX, iconY, iconSz, iconSz);
+        _naBannerIcon.layer.cornerRadius = MIN([self naNum:@"bannerIconRadius" fallback:11] * sc, iconSz / 2.0);
+        _naBannerIcon.font = [UIFont systemFontOfSize:MAX(10, iconSz * 0.45) weight:UIFontWeightBold];
+
+        CGFloat titleSz = MAX(8.5, [self naNum:@"bannerTitleSize" fallback:13] * sc);
+        CGFloat bodySz = MAX(7.5, [self naNum:@"bannerBodySize" fallback:11.5] * sc);
+        NSInteger maxLines = (NSInteger)llround([self naNum:@"bannerMaxLines" fallback:2]);
+        _naBannerTitle.font = [UIFont systemFontOfSize:titleSz weight:UIFontWeightSemibold];
+        _naBannerTime.font = [UIFont systemFontOfSize:MAX(7.5, 10 * sc) weight:UIFontWeightMedium];
+        _naBannerBody.font = [UIFont systemFontOfSize:bodySz weight:UIFontWeightRegular];
+        _naBannerBody.numberOfLines = MAX(1, MIN(4, maxLines));
+
+        NSDateFormatter *tf = [NSDateFormatter new];
+        tf.dateFormat = @"HH:mm";
+        _naBannerTime.text = [tf stringFromDate:[NSDate date]];
+
+        CGFloat textX = iconX + iconSz + 10.0 * sc;
+        CGFloat timeW = 38.0 * sc;
+        CGFloat titleH = ceil(titleSz * 1.35);
+        CGFloat bodyEstH = ceil(bodySz * 1.25 * MIN(maxLines, 2));
+        BOOL showProg = [[self naVal:@"bannerShowProgress"] boolValue];
+        CGFloat topY = MAX(6.0, (bh - (titleH + bodyEstH + 2.0)) / 2.0 - (showProg ? 2.0 : 0.0));
+        _naBannerTitle.frame = CGRectMake(textX, topY, MAX(40, bw - textX - timeW - 14 * sc), titleH);
+        _naBannerTime.frame = CGRectMake(bw - timeW - 12 * sc, topY + 1, timeW, 14 * sc);
+        _naBannerBody.frame = CGRectMake(textX, topY + titleH + 1, MAX(40, bw - textX - 14 * sc), MAX(14, bh - (topY + titleH + 6)));
+
+        _naBannerProgress.hidden = !showProg;
+        _naBannerProgress.backgroundColor = _naLastBorderColor ? [_naLastBorderColor colorWithAlphaComponent:0.92] : [UIColor colorWithRed:0 green:0.898 blue:1 alpha:0.92];
+        CGFloat px = MIN(bRadius * 0.6, 20.0 * sc);
+        _naBannerProgress.frame = CGRectMake(px, bh - MAX(4.0, 5.0 * sc), MAX(16, bw - px * 2), 2.5);
+    }
+}
+- (void)refreshNiceAperturePreview {
+    if (!_naStage) return;
+    [self.tableView layoutIfNeeded];
+    [self layoutNiceAperturePreview];
+}
+- (void)playNiceAperturePreviewAnimation {
+    if (!_naBannerShadow || !_naBannerCard) return;
+    NSString *animKind = [self naStr:@"bannerAnim" fallback:@"Spring Bounce"];
+    if ([animKind isEqualToString:@"Off"]) return;
+    CGFloat speed = MAX(0.15, [self naNum:@"animSpeed" fallback:0.45]);
+    CGFloat stiff = MAX(100, [self naNum:@"springStiffness" fallback:260]);
+    CGFloat damp = MAX(6, [self naNum:@"springDamping" fallback:17]);
+    CGFloat endScale = MAX(0.95, MIN(1.10, [self naNum:@"elevationScale" fallback:1.0]));
+
+    CGFloat targetW = MAX(1.0, _naBannerShadow.bounds.size.width);
+    CGFloat targetH = MAX(1.0, _naBannerShadow.bounds.size.height);
+    double sx = MAX(0.25, 110.0 / targetW);
+    double sy = MAX(0.32, 32.0 / targetH);
+    double dy = -targetH * 0.45;
+    double op = 0.25;
+    if ([animKind isEqualToString:@"Zoom Expand"]) { sx = 0.25; sy = 0.25; dy = 0; }
+    else if ([animKind isEqualToString:@"Slide Drop"]) { sx = endScale; sy = endScale; dy = -targetH; op = 0.0; }
+
+    NSArray<NSArray *> *specs = @[
+        @[@"transform.scale.x", @(sx), @(endScale)],
+        @[@"transform.scale.y", @(sy), @(endScale)],
+        @[@"transform.translation.y", @(dy), @(0.0)],
+        @[@"opacity", @(op), @(1.0)],
+    ];
+    for (CALayer *layer in @[_naBannerShadow.layer, _naBannerCard.layer]) {
+        for (NSArray *sp in specs) {
+            CABasicAnimation *anim = nil;
+            if ([animKind isEqualToString:@"Smooth Ease"]) {
+                CABasicAnimation *b = [CABasicAnimation animationWithKeyPath:sp[0]];
+                b.duration = speed;
+                b.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+                anim = b;
+            } else {
+                CASpringAnimation *s = [CASpringAnimation animationWithKeyPath:sp[0]];
+                s.mass = 1.0;
+                if ([animKind isEqualToString:@"Snappy Pop"]) {
+                    s.mass = 0.85; s.stiffness = stiff * 1.45; s.damping = damp * 1.25; s.duration = speed;
+                } else if ([animKind isEqualToString:@"Elastic Jelly"]) {
+                    s.stiffness = stiff * 0.95; s.damping = MAX(6.0, damp * 0.55); s.duration = speed * 1.6;
+                } else if ([animKind isEqualToString:@"Slide Drop"]) {
+                    s.stiffness = stiff * 1.1; s.damping = MAX(10.0, damp * 1.05); s.duration = speed * 1.2;
+                } else if ([animKind isEqualToString:@"Zoom Expand"]) {
+                    s.stiffness = stiff * 1.15; s.damping = damp * 1.1; s.duration = speed * 1.15;
+                } else {
+                    s.stiffness = stiff; s.damping = damp; s.duration = speed * 1.35;
+                }
+                anim = s;
+            }
+            anim.fromValue = sp[1];
+            anim.toValue = sp[2];
+            anim.fillMode = kCAFillModeBoth;
+            anim.removedOnCompletion = YES;
+            [layer addAnimation:anim forKey:[@"nap_" stringByAppendingString:sp[0]]];
+        }
+    }
+    if (_naBannerProgress && !_naBannerProgress.hidden) {
+        [_naBannerProgress.layer removeAnimationForKey:@"nap_prog"];
+        CABasicAnimation *pa = [CABasicAnimation animationWithKeyPath:@"transform.scale.x"];
+        pa.fromValue = @1.0; pa.toValue = @0.0;
+        pa.duration = MAX(0.5, [self naNum:@"bannerDuration" fallback:4.5]);
+        pa.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionLinear];
+        pa.fillMode = kCAFillModeBoth; pa.removedOnCompletion = YES;
+        [_naBannerProgress.layer addAnimation:pa forKey:@"nap_prog"];
+    }
+}
+- (void)handleNiceAperturePrefChanged:(NSString *)key value:(id)value reloadTable:(BOOL)shouldReload {
+    if (![self isNiceApertureTweak]) return;
+    if ([key isEqualToString:@"preset"]) {
+        NSString *pName = [value description];
+        NSDictionary *pv = na_preset_values()[pName];
+        if (pv) {
+            for (NSString *pk in pv) {
+                prefs_set(_tweak, pk, pv[pk]);
+                [_liveText removeObjectForKey:pk];
+            }
+        }
+        _naPreviewMode = 0;
+        _naModeControl.selectedSegmentIndex = 0;
+        if (shouldReload) [self.tableView reloadData];
+        [self refreshNiceAperturePreview];
+        return;
+    }
+    NSSet *customKeys = [NSSet setWithArray:@[@"borderStyle", @"borderColor", @"borderWidth", @"leftText", @"rightText", @"bottomText"]];
+    if ([customKeys containsObject:key]) {
+        prefs_set(_tweak, @"preset", @"Use Custom");
+    }
+    NSSet *bannerKeys = [NSSet setWithArray:@[@"bannerMode", @"testBanner", @"bannerBgStyle", @"bannerBgColor", @"bannerBgAlpha", @"bannerWidth", @"bannerHeight", @"bannerRadius", @"bannerTopOffset", @"bannerIconSize", @"bannerIconRadius", @"bannerTitleSize", @"bannerBodySize", @"bannerMaxLines", @"bannerDuration", @"bannerShowProgress", @"bannerAnim", @"animSpeed", @"springStiffness", @"springDamping", @"elevationScale"]];
+    NSSet *animReplayKeys = [NSSet setWithArray:@[@"testBanner", @"bannerAnim", @"animSpeed", @"springStiffness", @"springDamping", @"elevationScale"]];
+    NSSet *idleKeys = [NSSet setWithArray:@[@"leftText", @"rightText", @"bottomText", @"width", @"height", @"pillBgAlpha", @"pillTopY"]];
+    if ([bannerKeys containsObject:key]) {
+        _naPreviewMode = 1;
+        _naModeControl.selectedSegmentIndex = 1;
+    } else if ([idleKeys containsObject:key]) {
+        _naPreviewMode = 0;
+        _naModeControl.selectedSegmentIndex = 0;
+    }
+    if (shouldReload) [self.tableView reloadData];
+    [self refreshNiceAperturePreview];
+    if ([animReplayKeys containsObject:key]) {
+        if (![key isEqualToString:@"testBanner"] || [value boolValue]) {
+            [self playNiceAperturePreviewAnimation];
+        }
+    }
 }
 static UIFontWeight font_weight_for_choice(int choice, UIFontWeight fallback) {
     switch (choice) {
@@ -357,6 +911,9 @@ static NSAttributedString *nicebar_attributed_from_segments(
         if ([tweak isEqualToString:@"com.hoanmaster321.nicebar"] && [key isEqualToString:@"code"]) {
             prefs_set(tweak, @"preset", @"Use Format Code");
         }
+        if ([strong isNiceApertureTweak]) {
+            [strong handleNiceAperturePrefChanged:key value:text reloadTable:NO];
+        }
         if (!text.length && target) {
             NSString *def = [prefs_get(tweak, key) description];
             target.text = def;
@@ -384,6 +941,10 @@ static NSAttributedString *nicebar_attributed_from_segments(
     [self refreshPreview];
 }
 - (void)refreshPreview {
+    if ([self isNiceApertureTweak]) {
+        [self refreshNiceAperturePreview];
+        return;
+    }
     if (!_previewLabel) return;
     if ([self isNiceBarTweak]) {
         const char *tw = _tweak.UTF8String;
@@ -473,7 +1034,7 @@ static NSString *number_text(double v, double step) {       // as many decimals 
     __weak typeof(self) me = self; NSString *tweak = _tweak;
     if (kind == PrefSwitch) {
         UISwitch *sw = [UISwitch new]; sw.on = [value boolValue];
-        [sw addAction:[UIAction actionWithHandler:^(UIAction *a) { prefs_set(tweak, key, @(((UISwitch *)a.sender).on)); [me refreshPreview]; }] forControlEvents:UIControlEventValueChanged];
+        [sw addAction:[UIAction actionWithHandler:^(UIAction *a) { BOOL on = ((UISwitch *)a.sender).on; prefs_set(tweak, key, @(on)); if ([me isNiceApertureTweak]) [me handleNiceAperturePrefChanged:key value:@(on) reloadTable:NO]; else [me refreshPreview]; }] forControlEvents:UIControlEventValueChanged];
         cell.accessoryView = sw;
     } else if (kind == PrefSlider) {
         // title and value on the first line, the slider under them
@@ -486,7 +1047,7 @@ static NSString *number_text(double v, double step) {       // as many decimals 
         slider.minimumValue = lo; slider.maximumValue = hi; slider.value = [value doubleValue];
         [slider addAction:[UIAction actionWithHandler:^(UIAction *a) { UISlider *s = a.sender; double v = round(s.value / step) * step; v = MIN(hi, MAX(lo, v));
             if (fabs(v - [prefs_get(tweak, key) doubleValue]) < 1e-6) return;
-            shown.text = number_text(v, step); prefs_set(tweak, key, @(v)); [me refreshPreview]; }] forControlEvents:UIControlEventValueChanged];
+            shown.text = number_text(v, step); prefs_set(tweak, key, @(v)); if ([me isNiceApertureTweak]) [me handleNiceAperturePrefChanged:key value:@(v) reloadTable:NO]; else [me refreshPreview]; }] forControlEvents:UIControlEventValueChanged];
         [slider addAction:[UIAction actionWithHandler:^(UIAction *a) { UISlider *s = a.sender; [s setValue:[prefs_get(tweak, key) doubleValue] animated:YES]; }] forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside];
         UIStackView *top = [[UIStackView alloc] initWithArrangedSubviews:@[title, shown]]; top.spacing = 8;
         UIStackView *all = [[UIStackView alloc] initWithArrangedSubviews:@[top, slider]]; all.axis = UILayoutConstraintAxisVertical; all.spacing = 6; all.translatesAutoresizingMaskIntoConstraints = NO;
@@ -498,7 +1059,8 @@ static NSString *number_text(double v, double step) {       // as many decimals 
         field.textAlignment = NSTextAlignmentRight; field.autocorrectionType = UITextAutocorrectionTypeNo; field.autocapitalizationType = UITextAutocapitalizationTypeNone; field.spellCheckingType = UITextSpellCheckingTypeNo;
         field.smartQuotesType = UITextSmartQuotesTypeNo; field.smartDashesType = UITextSmartDashesTypeNo; field.smartInsertDeleteType = UITextSmartInsertDeleteTypeNo;
         field.returnKeyType = UIReturnKeyDone; field.clearButtonMode = UITextFieldViewModeWhileEditing; field.delegate = self; field.textColor = UIColor.secondaryLabelColor;
-        BOOL isColorField = [key isEqualToString:@"line1Color"] || [key isEqualToString:@"line2Color"] || [key isEqualToString:@"defaultColor"];
+        BOOL isColorField = [key isEqualToString:@"line1Color"] || [key isEqualToString:@"line2Color"] || [key isEqualToString:@"defaultColor"]
+            || [key isEqualToString:@"borderColor"] || [key isEqualToString:@"shadowColor"] || [key isEqualToString:@"bannerBgColor"];
         if (isColorField) {
             UIView *wrap = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 22, 22)];
             UIView *swatch = [[UIView alloc] initWithFrame:CGRectMake(4, 4, 14, 14)];
@@ -526,7 +1088,8 @@ static NSString *number_text(double v, double step) {       // as many decimals 
             prefs_set(tweak, key, f.text.length ? f.text : nil);
             if (!f.text.length) f.text = [prefs_get(tweak, key) description];
             if (isColorField) [strong updateSwatchForKey:key spec:f.text];
-            [strong refreshPreview];
+            if (strong && [strong isNiceApertureTweak]) [strong handleNiceAperturePrefChanged:key value:f.text reloadTable:NO];
+            else [strong refreshPreview];
         }] forControlEvents:UIControlEventEditingDidEnd];
         cell.accessoryView = field;
     } else if (kind == PrefChoice) {
@@ -534,7 +1097,7 @@ static NSString *number_text(double v, double step) {       // as many decimals 
         NSMutableArray *items = [NSMutableArray array]; NSString *now = [value description];
         UIButtonConfiguration *conf = [UIButtonConfiguration plainButtonConfiguration]; conf.contentInsets = NSDirectionalEdgeInsetsMake(6, 6, 6, 0);
         UIButton *button = [UIButton buttonWithConfiguration:conf primaryAction:nil];
-        for (NSString *option in r[@"options"]) { UIAction *a = [UIAction actionWithTitle:T(option) image:nil identifier:nil handler:^(UIAction *act) { prefs_set(tweak, key, option); [me.tableView reloadData]; [me refreshPreview]; }];
+        for (NSString *option in r[@"options"]) { UIAction *a = [UIAction actionWithTitle:T(option) image:nil identifier:nil handler:^(UIAction *act) { prefs_set(tweak, key, option); if ([me isNiceApertureTweak]) [me handleNiceAperturePrefChanged:key value:option reloadTable:YES]; else { [me.tableView reloadData]; [me refreshPreview]; } }];
             a.state = [option isEqualToString:now] ? UIMenuElementStateOn : UIMenuElementStateOff; [items addObject:a]; }
         button.menu = [UIMenu menuWithChildren:items]; button.showsMenuAsPrimaryAction = YES; button.changesSelectionAsPrimaryAction = YES;
         [button sizeToFit]; CGRect f = button.frame; f.size.width = MIN(MAX(f.size.width, 60), 220); f.size.height = 36; button.frame = f;
@@ -686,6 +1249,9 @@ static NSString *number_text(double v, double step) {       // as many decimals 
     prefs_set(_tweak, key, text.length ? text : nil);
     if ([_tweak isEqualToString:@"com.hoanmaster321.nicebar"] && [key isEqualToString:@"code"]) {
         prefs_set(_tweak, @"preset", @"Use Format Code");
+    }
+    if ([self isNiceApertureTweak]) {
+        [self handleNiceAperturePrefChanged:key value:text reloadTable:NO];
     }
     if (!text.length) textView.text = [prefs_get(_tweak, key) description];
     if (_templatesButton && [self isNiceBarTweak]) {

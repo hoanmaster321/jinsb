@@ -38,7 +38,7 @@ if [ ! -f "$LOGOS_DIR/bin/logos.pl" ]; then
     git clone --depth 1 -q https://github.com/theos/logos.git "$LOGOS_DIR" || echo "==> Skipping logos.pl fetch (offline); using existing .s files"
 fi
 if [ -f "$LOGOS_DIR/bin/logos.pl" ]; then
-    for tw in 2nd NiceBar; do
+    for tw in 2nd NiceBar NiceAperture; do
         echo "==> Rebuilding tweak $tw from tweak_sources/$tw..."
         SDK="$SDK" TC="$TC" CLANG="$CLANG" LOGOS_DIR="$LOGOS_DIR" bash "$ROOT/tools/add_tweak_wsl.sh" "$ROOT/tweak_sources/$tw" "$tw"
     done

@@ -1,10 +1,10 @@
 {
   "id": "com.hoanmaster321.niceaperture",
   "name": "NiceAperture",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": "hoanmaster321",
   "section": "Dynamic Island",
-  "description": "Dynamic Island Banner-to-Island notifications, 3D shadow effects, spring animations, glow ring, and Vietnamese + Lunar info pill.",
+  "description": "Dynamic Island Banner-to-Island notifications with deep customization, 3D shadow & rim glow, tunable spring physics, countdown bar, and Vietnamese + Lunar info pill.",
   "prefs": [
     {
       "key": "bannerMode",
@@ -24,25 +24,31 @@
       "default": false
     },
     {
-      "key": "bannerAnim",
-      "title": "Expand Animation",
+      "key": "bannerBgStyle",
+      "title": "Banner Style",
       "kind": "choice",
-      "default": "Spring Bounce",
+      "default": "OLED Black",
       "options": [
-        "Spring Bounce",
-        "Snappy Pop",
-        "Smooth Ease",
-        "Zoom Expand",
-        "Off"
+        "OLED Black",
+        "Dark Glass",
+        "Light Glass",
+        "Tinted Border",
+        "Custom"
       ]
     },
     {
-      "key": "animSpeed",
-      "title": "Animation Speed (s)",
+      "key": "bannerBgColor",
+      "title": "Banner Background",
+      "kind": "text",
+      "default": "#0D0D12"
+    },
+    {
+      "key": "bannerBgAlpha",
+      "title": "Banner Opacity",
       "kind": "slider",
-      "default": 0.45,
-      "min": 0.2,
-      "max": 1.0,
+      "default": 0.95,
+      "min": 0.3,
+      "max": 1,
       "step": 0.05
     },
     {
@@ -51,7 +57,7 @@
       "kind": "slider",
       "default": 340,
       "min": 220,
-      "max": 380,
+      "max": 390,
       "step": 2
     },
     {
@@ -59,8 +65,8 @@
       "title": "Banner Height",
       "kind": "slider",
       "default": 74,
-      "min": 56,
-      "max": 110,
+      "min": 54,
+      "max": 120,
       "step": 2
     },
     {
@@ -68,8 +74,62 @@
       "title": "Banner Corner Radius",
       "kind": "slider",
       "default": 32,
-      "min": 16,
-      "max": 44,
+      "min": 12,
+      "max": 48,
+      "step": 1
+    },
+    {
+      "key": "bannerTopOffset",
+      "title": "Banner Top Offset",
+      "kind": "slider",
+      "default": 10,
+      "min": 0,
+      "max": 60,
+      "step": 1
+    },
+    {
+      "key": "bannerIconSize",
+      "title": "Icon Size",
+      "kind": "slider",
+      "default": 38,
+      "min": 24,
+      "max": 52,
+      "step": 1
+    },
+    {
+      "key": "bannerIconRadius",
+      "title": "Icon Corner Radius",
+      "kind": "slider",
+      "default": 11,
+      "min": 4,
+      "max": 26,
+      "step": 1
+    },
+    {
+      "key": "bannerTitleSize",
+      "title": "Title Font Size",
+      "kind": "slider",
+      "default": 13,
+      "min": 10,
+      "max": 18,
+      "step": 0.5
+    },
+    {
+      "key": "bannerBodySize",
+      "title": "Body Font Size",
+      "kind": "slider",
+      "default": 11.5,
+      "min": 9,
+      "max": 16,
+      "step": 0.5
+    },
+    {
+      "key": "bannerMaxLines",
+      "title": "Body Max Lines",
+      "kind": "slider",
+      "default": 2,
+      "min": 1,
+      "max": 4,
       "step": 1
     },
     {
@@ -77,9 +137,66 @@
       "title": "Banner Duration (s)",
       "kind": "slider",
       "default": 4.5,
-      "min": 2,
-      "max": 10,
+      "min": 1.5,
+      "max": 12,
       "step": 0.5
+    },
+    {
+      "key": "bannerShowProgress",
+      "title": "Countdown Bar",
+      "kind": "switch",
+      "default": true
+    },
+    {
+      "key": "bannerAnim",
+      "title": "Expand Animation",
+      "kind": "choice",
+      "default": "Spring Bounce",
+      "options": [
+        "Spring Bounce",
+        "Snappy Pop",
+        "Elastic Jelly",
+        "Smooth Ease",
+        "Zoom Expand",
+        "Slide Drop",
+        "Off"
+      ]
+    },
+    {
+      "key": "animSpeed",
+      "title": "Animation Speed (s)",
+      "kind": "slider",
+      "default": 0.45,
+      "min": 0.15,
+      "max": 1.2,
+      "step": 0.05
+    },
+    {
+      "key": "springStiffness",
+      "title": "Spring Stiffness",
+      "kind": "slider",
+      "default": 260,
+      "min": 100,
+      "max": 600,
+      "step": 10
+    },
+    {
+      "key": "springDamping",
+      "title": "Spring Damping",
+      "kind": "slider",
+      "default": 17,
+      "min": 8,
+      "max": 40,
+      "step": 1
+    },
+    {
+      "key": "elevationScale",
+      "title": "3D Pop Scale",
+      "kind": "slider",
+      "default": 1.0,
+      "min": 0.95,
+      "max": 1.1,
+      "step": 0.01
     },
     {
       "key": "shadowMode",
@@ -90,6 +207,7 @@
         "3D Dark + Glow",
         "3D Black Shadow",
         "Neon Border Glow",
+        "Dual 3D + Rim",
         "Custom Color",
         "Off"
       ]
@@ -104,7 +222,7 @@
       "key": "shadowOpacity",
       "title": "Shadow Opacity",
       "kind": "slider",
-      "default": 0.75,
+      "default": 0.78,
       "min": 0,
       "max": 1,
       "step": 0.05
@@ -115,7 +233,25 @@
       "kind": "slider",
       "default": 14,
       "min": 0,
-      "max": 30,
+      "max": 36,
+      "step": 1
+    },
+    {
+      "key": "glowIntensity",
+      "title": "Glow Intensity",
+      "kind": "slider",
+      "default": 0.75,
+      "min": 0,
+      "max": 1,
+      "step": 0.05
+    },
+    {
+      "key": "shadowOffsetX",
+      "title": "3D Shadow Offset X",
+      "kind": "slider",
+      "default": 0,
+      "min": -16,
+      "max": 16,
       "step": 1
     },
     {
@@ -123,8 +259,8 @@
       "title": "3D Shadow Depth (Y)",
       "kind": "slider",
       "default": 8,
-      "min": -10,
-      "max": 24,
+      "min": -12,
+      "max": 28,
       "step": 1
     },
     {
@@ -154,6 +290,8 @@
         "Neon Cyan",
         "VIP Gold",
         "Pink Pulse",
+        "Emerald",
+        "Ice Blue",
         "Solid",
         "Off"
       ]
@@ -170,8 +308,17 @@
       "kind": "slider",
       "default": 2.0,
       "min": 0,
-      "max": 5,
-      "step": 0.5
+      "max": 6,
+      "step": 0.25
+    },
+    {
+      "key": "rainbowSpeed",
+      "title": "Rainbow Speed",
+      "kind": "slider",
+      "default": 1.5,
+      "min": 0.5,
+      "max": 5.0,
+      "step": 0.25
     },
     {
       "key": "pillBgAlpha",
@@ -181,6 +328,51 @@
       "min": 0,
       "max": 1,
       "step": 0.05
+    },
+    {
+      "key": "width",
+      "title": "Island Width",
+      "kind": "slider",
+      "default": 126,
+      "min": 90,
+      "max": 300,
+      "step": 1
+    },
+    {
+      "key": "height",
+      "title": "Island Height",
+      "kind": "slider",
+      "default": 37,
+      "min": 22,
+      "max": 64,
+      "step": 1
+    },
+    {
+      "key": "pillTopY",
+      "title": "Pill Top Y",
+      "kind": "slider",
+      "default": 11,
+      "min": 0,
+      "max": 50,
+      "step": 1
+    },
+    {
+      "key": "offsetX",
+      "title": "Offset X",
+      "kind": "slider",
+      "default": 0,
+      "min": -80,
+      "max": 80,
+      "step": 1
+    },
+    {
+      "key": "offsetY",
+      "title": "Offset Y",
+      "kind": "slider",
+      "default": 0,
+      "min": -10,
+      "max": 80,
+      "step": 0.5
     },
     {
       "key": "leftText",
@@ -211,42 +403,6 @@
       "step": 0.5
     },
     {
-      "key": "width",
-      "title": "Island Width",
-      "kind": "slider",
-      "default": 126,
-      "min": 90,
-      "max": 300,
-      "step": 1
-    },
-    {
-      "key": "height",
-      "title": "Island Height",
-      "kind": "slider",
-      "default": 37,
-      "min": 22,
-      "max": 60,
-      "step": 1
-    },
-    {
-      "key": "offsetX",
-      "title": "Offset X",
-      "kind": "slider",
-      "default": 0,
-      "min": -80,
-      "max": 80,
-      "step": 1
-    },
-    {
-      "key": "offsetY",
-      "title": "Offset Y",
-      "kind": "slider",
-      "default": 0,
-      "min": -10,
-      "max": 80,
-      "step": 0.5
-    },
-    {
       "key": "hideLandscape",
       "title": "Hide in Landscape",
       "kind": "switch",
@@ -264,15 +420,15 @@
     },
     {
       "kind": "note",
-      "title": "=== BANNER TO ISLAND (BIẾN THÔNG BÁO THÀNH ĐẢO) ===\n• Island Capsule: Ẩn khung thông báo chữ nhật rời, bung trực tiếp viên thuốc thành thẻ Dynamic Island bo tròn kèm icon app & hiệu ứng 3D.\n• Morph Native: Biến trực tiếp biểu ngữ thông báo gốc của iOS ôm sát Đảo (giữ nguyên chạm mở / vuốt / trả lời nhanh).\n• Gạt Test Island Banner (Tắt → Bật) để xem thử hiệu ứng bung & đổ bóng 3D ngay lập tức."
+      "title": "=== BANNER TO ISLAND (BIẾN THÔNG BÁO THÀNH ĐẢO) ===\n• Island Capsule: Ẩn khung thông báo chữ nhật rời, bung trực tiếp viên thuốc thành thẻ Dynamic Island bo tròn kèm icon app, thanh đếm ngược & hiệu ứng 3D.\n• Morph Native: Biến trực tiếp biểu ngữ thông báo gốc của iOS ôm sát Đảo (giữ nguyên chạm mở / vuốt / trả lời nhanh).\n• Banner Style: OLED Black, Dark Glass, Light Glass, Tinted Border (pha màu viền) hoặc Custom (tự chọn màu nền & độ trong suốt, tự đảo màu chữ sáng/tối).\n• Gạt Test Island Banner (Tắt → Bật) để xem thử hiệu ứng bung & đổ bóng 3D ngay lập tức."
     },
     {
       "kind": "note",
-      "title": "=== HIỆU ỨNG ĐỔ BÓNG 3D & HOẠT ẢNH ===\n• 3D Shadow Mode: 3D Dark + Glow (bóng 3D đen dưới đáy + hào quang viền), 3D Black Shadow (chỉ bóng đen sâu), Neon Border Glow (hào quang theo màu viền), Custom Color (tự chọn Shadow Color), Off.\n• Shadow Opacity (0–1): độ mờ bóng | Shadow/Glow Radius (0–30): độ tỏa | 3D Shadow Depth Y (-10..24): độ nổi 3D.\n• Expand Animation: Spring Bounce (nảy mượt), Snappy Pop (bật nhanh), Smooth Ease (êm), Zoom Expand (phóng từ tâm), Off."
+      "title": "=== HOẠT ẢNH LÒ XO & ĐỔ BÓNG 3D ===\n• Expand Animation: Spring Bounce (nảy mượt), Snappy Pop (bật nhanh), Elastic Jelly (dẻo rung), Smooth Ease (êm), Zoom Expand (phóng từ tâm), Slide Drop (trượt rơi từ trên), Off.\n• Tinh chỉnh Spring Stiffness (độ cứng 100–600), Spring Damping (độ hãm 8–40), Animation Speed (s), 3D Pop Scale (0.95–1.10).\n• 3D Shadow Mode: 3D Dark + Glow, 3D Black Shadow, Neon Border Glow, Dual 3D + Rim (bóng 3D đen + hào quang viền mạnh), Custom Color, Off.\n• Điều chỉnh riêng Shadow Offset X/Y, Shadow Opacity, Shadow/Glow Radius và Glow Intensity."
     },
     {
       "kind": "note",
-      "title": "=== KÍCH THƯỚC & MÃ ĐỊNH DẠNG (NICEBARX + LỊCH ÂM VN) ===\n• Chuẩn Dynamic Island (14 Pro/15/16/17): Width=126, Height=37, Offset Y=0.\n• Mã ngày giờ VN: HH/hh/mm/ss, a (SA/CH), {buoi}, E (T2..CN), EEE (Th 2..CN), EEEE (Thứ Hai..Chủ Nhật), dd/MM/MMM/MMMM/yy/yyyy.\n• Lịch Âm VN (UTC+7): {am}/{lunar} (24/11), {amfull} (24/11 ÂL), {ammung} (Mùng 1..10), {amngay}/{ld}, {amthang}/{lm}, {amnam}/{canchi} (Bính Ngọ).\n• Biến: {bat} (85%), {batnum} (85), {chg} (⚡), {temp} (Mát/Ấm/Nóng/Rất nóng), {net}/{up}/{down} (khi chạy Stay without jinsb)."
+      "title": "=== KÍCH THƯỚC & MÃ ĐỊNH DẠNG (NICEBARX + LỊCH ÂM VN) ===\n• Chuẩn Dynamic Island (14 Pro/15/16/17): Width=126, Height=37, Pill Top Y=11, Offset Y=0.\n• Mã ngày giờ VN: HH/hh/mm/ss, a (SA/CH), {buoi}, E (T2..CN), EEE (Th 2..CN), EEEE (Thứ Hai..Chủ Nhật), dd/MM/MMM/MMMM/yy/yyyy.\n• Lịch Âm VN (UTC+7): {am}/{lunar} (24/11), {amfull} (24/11 ÂL), {ammung} (Mùng 1..10), {amngay}/{ld}, {amthang}/{lm}, {amnam}/{canchi} (Bính Ngọ).\n• Biến: {bat} (85%), {batnum} (85), {chg} (⚡), {temp} (Mát/Ấm/Nóng/Rất nóng), {net}/{up}/{down} (khi chạy Stay without jinsb)."
     }
   ]
 }

@@ -1,5 +1,5 @@
-// NiceAperture 1.1.0 - Dynamic Island Banner-to-Island notifications, 3D shadows,
-// CoreAnimation spring animations, glow ring, and Vietnamese + Lunar info pill.
+// NiceAperture 1.2.0 - Dynamic Island Banner-to-Island notifications with deep customization,
+// 3D shadow & rim glow, tunable CoreAnimation spring physics, countdown bar, and Vietnamese + Lunar info pill.
 // Compatible with both Script.m (in-app JS) and resident.js (Stay without jinsb).
 
 const PRESETS = {
@@ -143,6 +143,7 @@ let bannerIconFallback = null;
 let bannerTitleLabel = null;
 let bannerTimeLabel = null;
 let bannerBodyLabel = null;
+let bannerProgressView = null;
 
 let bannerActive = false;
 let bannerCollapsing = false;
@@ -399,10 +400,20 @@ function readConfig() {
       ? bannerModeRaw
       : 'Island Capsule';
 
+  const bannerBgStyleRaw = String(pref('bannerBgStyle') || 'OLED Black');
+  const bannerBgStyle =
+    bannerBgStyleRaw === 'Dark Glass' ||
+    bannerBgStyleRaw === 'Light Glass' ||
+    bannerBgStyleRaw === 'Tinted Border' ||
+    bannerBgStyleRaw === 'Custom'
+      ? bannerBgStyleRaw
+      : 'OLED Black';
+
   const shadowModeRaw = String(pref('shadowMode') || '3D Dark + Glow');
   const shadowMode =
     shadowModeRaw === '3D Black Shadow' ||
     shadowModeRaw === 'Neon Border Glow' ||
+    shadowModeRaw === 'Dual 3D + Rim' ||
     shadowModeRaw === 'Custom Color' ||
     shadowModeRaw === 'Off'
       ? shadowModeRaw
@@ -411,8 +422,10 @@ function readConfig() {
   const bannerAnimRaw = String(pref('bannerAnim') || 'Spring Bounce');
   const bannerAnim =
     bannerAnimRaw === 'Snappy Pop' ||
+    bannerAnimRaw === 'Elastic Jelly' ||
     bannerAnimRaw === 'Smooth Ease' ||
     bannerAnimRaw === 'Zoom Expand' ||
+    bannerAnimRaw === 'Slide Drop' ||
     bannerAnimRaw === 'Off'
       ? bannerAnimRaw
       : 'Spring Bounce';
@@ -422,27 +435,44 @@ function readConfig() {
     lang,
     bannerMode,
     testBanner: Boolean(pref('testBanner')),
+    bannerBgStyle,
+    bannerBgColor: String(pref('bannerBgColor') || '#0D0D12'),
+    bannerBgAlpha: numPref('bannerBgAlpha', 0.95, 0.3, 1.0),
     bannerAnim,
-    animSpeed: numPref('animSpeed', 0.45, 0.2, 1.0),
-    bannerWidth: numPref('bannerWidth', 340, 220, 380),
-    bannerHeight: numPref('bannerHeight', 74, 56, 110),
-    bannerRadius: numPref('bannerRadius', 32, 16, 44),
-    bannerDuration: numPref('bannerDuration', 4.5, 2, 10),
+    animSpeed: numPref('animSpeed', 0.45, 0.15, 1.2),
+    springStiffness: numPref('springStiffness', 260, 100, 600),
+    springDamping: numPref('springDamping', 17, 8, 40),
+    elevationScale: numPref('elevationScale', 1.0, 0.95, 1.1),
+    bannerWidth: numPref('bannerWidth', 340, 220, 390),
+    bannerHeight: numPref('bannerHeight', 74, 54, 120),
+    bannerRadius: numPref('bannerRadius', 32, 12, 48),
+    bannerTopOffset: numPref('bannerTopOffset', 10, 0, 60),
+    bannerIconSize: numPref('bannerIconSize', 38, 24, 52),
+    bannerIconRadius: numPref('bannerIconRadius', 11, 4, 26),
+    bannerTitleSize: numPref('bannerTitleSize', 13, 10, 18),
+    bannerBodySize: numPref('bannerBodySize', 11.5, 9, 16),
+    bannerMaxLines: Math.round(numPref('bannerMaxLines', 2, 1, 4)),
+    bannerDuration: numPref('bannerDuration', 4.5, 1.5, 12),
+    bannerShowProgress: pref('bannerShowProgress') === null || pref('bannerShowProgress') === undefined ? true : Boolean(pref('bannerShowProgress')),
     shadowMode,
     shadowColor: String(pref('shadowColor') || '#000000'),
-    shadowOpacity: numPref('shadowOpacity', 0.75, 0, 1),
-    glowRadius: numPref('glowRadius', 14, 0, 30),
-    shadowOffsetY: numPref('shadowOffsetY', 8, -10, 24),
+    shadowOpacity: numPref('shadowOpacity', 0.78, 0, 1),
+    glowRadius: numPref('glowRadius', 14, 0, 36),
+    glowIntensity: numPref('glowIntensity', 0.75, 0, 1),
+    shadowOffsetX: numPref('shadowOffsetX', 0, -16, 16),
+    shadowOffsetY: numPref('shadowOffsetY', 8, -12, 28),
     borderStyle: p && p.borderStyle !== undefined ? p.borderStyle : rawBorderStyle,
     borderColor: p && p.borderColor !== undefined ? p.borderColor : rawBorderColor,
-    borderWidth: p && p.borderWidth !== undefined && !preferManual ? p.borderWidth : numPref('borderWidth', 2.0, 0, 5),
+    borderWidth: p && p.borderWidth !== undefined && !preferManual ? p.borderWidth : numPref('borderWidth', 2.0, 0, 6),
+    rainbowSpeed: numPref('rainbowSpeed', 1.5, 0.5, 5.0),
     pillBgAlpha: numPref('pillBgAlpha', 0, 0, 1),
     leftText: p ? (p.leftText || '') : rawLeft,
     rightText: p ? (p.rightText || '') : rawRight,
     bottomText: p ? (p.bottomText || '') : rawBottom,
     fontSize: numPref('fontSize', 10, 7, 16),
     width: numPref('width', 126, 90, 300),
-    height: numPref('height', 37, 22, 60),
+    height: numPref('height', 37, 22, 64),
+    pillTopY: numPref('pillTopY', 11, 0, 50),
     offsetX: numPref('offsetX', 0, -80, 80),
     offsetY: numPref('offsetY', 0, -10, 80),
     hideLandscape: pref('hideLandscape') === null || pref('hideLandscape') === undefined ? true : Boolean(pref('hideLandscape')),
@@ -839,9 +869,10 @@ function buildAttributedString(cfg, segments, align) {
 // -------------------- Border & 3D Shadow Styling --------------------
 
 function borderColorRGBA(cfg, nowMs) {
+  const spd = cfg.rainbowSpeed || 1.5;
   switch (cfg.borderStyle) {
     case 'Off': return null;
-    case 'Rainbow': return hslToRgba((nowMs / 25) % 360, 1.0, 0.56, 1.0);
+    case 'Rainbow': return hslToRgba(((nowMs / 37.5) * spd) % 360, 1.0, 0.56, 1.0);
     case 'Battery': {
       refreshDeviceTokens(nowMs, true, false);
       const pct = cachedTokenState.batPct;
@@ -852,10 +883,58 @@ function borderColorRGBA(cfg, nowMs) {
     }
     case 'Neon Cyan': return [0.0, 0.898, 1.0, 1.0];
     case 'VIP Gold': return [1.0, 0.843, 0.0, 1.0];
-    case 'Pink Pulse': return [1.0, 0.176, 0.333, 0.65 + 0.35 * Math.sin(nowMs / 350)];
+    case 'Pink Pulse': return [1.0, 0.176, 0.333, 0.65 + 0.35 * Math.sin((nowMs / 525) * spd)];
+    case 'Emerald': return [0.063, 0.725, 0.506, 1.0];
+    case 'Ice Blue': return [0.22, 0.741, 0.973, 1.0];
     case 'Solid': return parseColor(cfg.borderColor) || 'auto';
     default: return [0.0, 0.898, 1.0, 1.0];
   }
+}
+
+function resolveBannerPalette(cfg, borderRGBA) {
+  const alpha = clamp(cfg.bannerBgAlpha, 0.3, 1.0);
+  const darkText = {
+    bg: null,
+    isLightBg: true,
+    title: [0.08, 0.08, 0.10, 1.0],
+    time: [0.35, 0.35, 0.40, 0.9],
+    body: [0.20, 0.20, 0.24, 0.95],
+  };
+  const lightText = {
+    bg: null,
+    isLightBg: false,
+    title: [1.0, 1.0, 1.0, 1.0],
+    time: [1.0, 1.0, 1.0, 0.58],
+    body: [1.0, 1.0, 1.0, 0.85],
+  };
+
+  if (cfg.bannerBgStyle === 'Dark Glass') {
+    lightText.bg = [0.12, 0.13, 0.16, Math.min(0.88, alpha)];
+    return lightText;
+  }
+  if (cfg.bannerBgStyle === 'Light Glass') {
+    darkText.bg = [0.95, 0.96, 0.98, Math.min(0.92, alpha)];
+    return darkText;
+  }
+  if (cfg.bannerBgStyle === 'Tinted Border') {
+    const br = Array.isArray(borderRGBA) ? borderRGBA : [0.0, 0.898, 1.0, 1.0];
+    lightText.bg = [
+      0.05 * 0.84 + br[0] * 0.16,
+      0.05 * 0.84 + br[1] * 0.16,
+      0.08 * 0.84 + br[2] * 0.16,
+      alpha,
+    ];
+    return lightText;
+  }
+  if (cfg.bannerBgStyle === 'Custom') {
+    const parsed = parseColor(cfg.bannerBgColor) || [0.051, 0.051, 0.071, 1.0];
+    const lum = 0.299 * parsed[0] + 0.587 * parsed[1] + 0.114 * parsed[2];
+    const pal = lum > 0.62 ? darkText : lightText;
+    pal.bg = [parsed[0], parsed[1], parsed[2], alpha];
+    return pal;
+  }
+  lightText.bg = [0.03, 0.03, 0.045, alpha];
+  return lightText;
 }
 
 function resolveBorderUIColor(cfg, nowMs) {
@@ -891,7 +970,8 @@ function applyTwoLayerStyle(outerLayer, innerLayer, cfg, nowMs, radius, isBanner
   const sh = resolveShadowUIColor(cfg, br.color);
   const key = [
     br.key, sh.key, cfg.borderWidth, cfg.shadowMode,
-    cfg.shadowOpacity.toFixed(2), cfg.glowRadius, cfg.shadowOffsetY, radius,
+    cfg.shadowOpacity.toFixed(2), cfg.glowRadius, cfg.glowIntensity.toFixed(2),
+    cfg.shadowOffsetX, cfg.shadowOffsetY, radius,
   ].join('|');
 
   if (isBanner) {
@@ -909,16 +989,25 @@ function applyTwoLayerStyle(outerLayer, innerLayer, cfg, nowMs, radius, isBanner
   innerLayer.setCornerRadius_(radius);
   try { innerLayer.setCornerCurve_('continuous'); } catch (e) {}
 
+  const glowInt = clamp(cfg.glowIntensity, 0, 1);
   if (br.color && cfg.borderWidth > 0) {
     const bcg = br.color.CGColor();
     innerLayer.setBorderWidth_(cfg.borderWidth);
     innerLayer.setBorderColor_(bcg);
-    const hasGlow = cfg.shadowMode === '3D Dark + Glow' || cfg.shadowMode === 'Neon Border Glow';
-    if (hasGlow && cfg.glowRadius > 0) {
+    const hasGlow = cfg.shadowMode === '3D Dark + Glow' || cfg.shadowMode === 'Neon Border Glow' || cfg.shadowMode === 'Dual 3D + Rim';
+    if (hasGlow && cfg.glowRadius > 0 && glowInt > 0.001) {
       innerLayer.setShadowColor_(bcg);
       innerLayer.setShadowOffset_([0, 0]);
-      innerLayer.setShadowRadius_(cfg.shadowMode === 'Neon Border Glow' ? cfg.glowRadius : Math.max(4, cfg.glowRadius * 0.65));
-      innerLayer.setShadowOpacity_(cfg.shadowMode === 'Neon Border Glow' ? cfg.shadowOpacity : Math.min(0.85, cfg.shadowOpacity * 0.8));
+      if (cfg.shadowMode === 'Neon Border Glow') {
+        innerLayer.setShadowRadius_(cfg.glowRadius);
+        innerLayer.setShadowOpacity_(Math.min(1.0, cfg.shadowOpacity * glowInt));
+      } else if (cfg.shadowMode === 'Dual 3D + Rim') {
+        innerLayer.setShadowRadius_(Math.max(4, cfg.glowRadius * 0.75));
+        innerLayer.setShadowOpacity_(glowInt);
+      } else {
+        innerLayer.setShadowRadius_(Math.max(4, cfg.glowRadius * 0.65));
+        innerLayer.setShadowOpacity_(Math.min(0.9, cfg.shadowOpacity * glowInt));
+      }
     } else {
       innerLayer.setShadowOpacity_(0);
     }
@@ -929,11 +1018,11 @@ function applyTwoLayerStyle(outerLayer, innerLayer, cfg, nowMs, radius, isBanner
 
   if (outerLayer) {
     outerLayer.setMasksToBounds_(false);
-    const has3D = (cfg.shadowMode === '3D Dark + Glow' || cfg.shadowMode === '3D Black Shadow' || cfg.shadowMode === 'Custom Color') &&
+    const has3D = (cfg.shadowMode === '3D Dark + Glow' || cfg.shadowMode === '3D Black Shadow' || cfg.shadowMode === 'Dual 3D + Rim' || cfg.shadowMode === 'Custom Color') &&
       sh.color && cfg.shadowOpacity > 0.001 && cfg.glowRadius > 0;
     if (has3D) {
       outerLayer.setShadowColor_(sh.color.CGColor());
-      outerLayer.setShadowOffset_([0, cfg.shadowOffsetY]);
+      outerLayer.setShadowOffset_([cfg.shadowOffsetX, cfg.shadowOffsetY]);
       outerLayer.setShadowRadius_(cfg.glowRadius);
       outerLayer.setShadowOpacity_(cfg.shadowOpacity);
     } else {
@@ -950,27 +1039,46 @@ function applyTwoLayerStyle(outerLayer, innerLayer, cfg, nowMs, radius, isBanner
 function makeAnim(keyPath, fromVal, toVal, cfg) {
   if (cfg.bannerAnim === 'Off') return null;
   const speed = cfg.animSpeed;
+  const stiff = cfg.springStiffness || 260;
+  const damp = cfg.springDamping || 17;
   const CASpring = cls('CASpringAnimation');
   const CABasic = cls('CABasicAnimation');
   const CAMedia = cls('CAMediaTimingFunction');
   let anim = null;
 
-  if (CASpring && (cfg.bannerAnim === 'Spring Bounce' || cfg.bannerAnim === 'Snappy Pop' || cfg.bannerAnim === 'Zoom Expand')) {
+  const useSpring =
+    cfg.bannerAnim === 'Spring Bounce' ||
+    cfg.bannerAnim === 'Snappy Pop' ||
+    cfg.bannerAnim === 'Elastic Jelly' ||
+    cfg.bannerAnim === 'Zoom Expand' ||
+    cfg.bannerAnim === 'Slide Drop';
+
+  if (CASpring && useSpring) {
     anim = CASpring.animationWithKeyPath_(keyPath);
     if (cfg.bannerAnim === 'Spring Bounce') {
       anim.setMass_(1.0);
-      anim.setStiffness_(240.0);
-      anim.setDamping_(16.0);
+      anim.setStiffness_(stiff);
+      anim.setDamping_(damp);
       anim.setDuration_(speed * 1.35);
     } else if (cfg.bannerAnim === 'Snappy Pop') {
       anim.setMass_(0.85);
-      anim.setStiffness_(420.0);
-      anim.setDamping_(24.0);
+      anim.setStiffness_(stiff * 1.45);
+      anim.setDamping_(damp * 1.25);
       anim.setDuration_(speed);
+    } else if (cfg.bannerAnim === 'Elastic Jelly') {
+      anim.setMass_(1.0);
+      anim.setStiffness_(stiff * 0.95);
+      anim.setDamping_(Math.max(6, damp * 0.55));
+      anim.setDuration_(speed * 1.6);
+    } else if (cfg.bannerAnim === 'Slide Drop') {
+      anim.setMass_(1.0);
+      anim.setStiffness_(stiff * 1.1);
+      anim.setDamping_(Math.max(10, damp * 1.05));
+      anim.setDuration_(speed * 1.2);
     } else {
       anim.setMass_(1.0);
-      anim.setStiffness_(300.0);
-      anim.setDamping_(20.0);
+      anim.setStiffness_(stiff * 1.15);
+      anim.setDamping_(damp * 1.1);
       anim.setDuration_(speed * 1.15);
     }
   } else if (CABasic) {
@@ -991,16 +1099,27 @@ function makeAnim(keyPath, fromVal, toVal, cfg) {
 function animateExpandFromIsland(layer, pillW, pillH, pillCenterY, targetW, targetH, targetCenterY, targetRadius, cfg) {
   if (!layer || cfg.bannerAnim === 'Off') return;
   try {
-    const sx = cfg.bannerAnim === 'Zoom Expand' ? 0.25 : Math.max(0.2, pillW / Math.max(1, targetW));
-    const sy = cfg.bannerAnim === 'Zoom Expand' ? 0.25 : Math.max(0.2, pillH / Math.max(1, targetH));
-    const dy = pillCenterY - targetCenterY;
+    const endScale = cfg.elevationScale || 1.0;
+    let sx = Math.max(0.2, pillW / Math.max(1, targetW));
+    let sy = Math.max(0.2, pillH / Math.max(1, targetH));
+    let dy = pillCenterY - targetCenterY;
+    let startOpacity = 0.25;
+    if (cfg.bannerAnim === 'Zoom Expand') {
+      sx = 0.25;
+      sy = 0.25;
+    } else if (cfg.bannerAnim === 'Slide Drop') {
+      sx = endScale;
+      sy = endScale;
+      dy = -targetH;
+      startOpacity = 0.0;
+    }
 
     const specs = [
-      ['transform.scale.x', sx, 1.0],
-      ['transform.scale.y', sy, 1.0],
+      ['transform.scale.x', sx, endScale],
+      ['transform.scale.y', sy, endScale],
       ['transform.translation.y', dy, 0.0],
       ['cornerRadius', pillH / 2, targetRadius],
-      ['opacity', 0.25, 1.0],
+      ['opacity', startOpacity, 1.0],
     ];
     for (let i = 0; i < specs.length; i++) {
       const a = makeAnim(specs[i][0], specs[i][1], specs[i][2], cfg);
@@ -1012,16 +1131,19 @@ function animateExpandFromIsland(layer, pillW, pillH, pillCenterY, targetW, targ
 function animateCollapseToIsland(layer, pillW, pillH, pillCenterY, targetW, targetH, targetCenterY, targetRadius, cfg) {
   if (!layer || cfg.bannerAnim === 'Off') return;
   try {
+    const startScale = cfg.elevationScale || 1.0;
     const sx = Math.max(0.2, pillW / Math.max(1, targetW));
     const sy = Math.max(0.2, pillH / Math.max(1, targetH));
     const dy = pillCenterY - targetCenterY;
     const collapseCfg = {
       bannerAnim: cfg.bannerAnim === 'Zoom Expand' ? 'Zoom Expand' : 'Smooth Ease',
       animSpeed: Math.max(0.18, cfg.animSpeed * 0.7),
+      springStiffness: cfg.springStiffness,
+      springDamping: cfg.springDamping,
     };
     const specs = [
-      ['transform.scale.x', 1.0, sx],
-      ['transform.scale.y', 1.0, sy],
+      ['transform.scale.x', startScale, sx],
+      ['transform.scale.y', startScale, sy],
       ['transform.translation.y', 0.0, dy],
       ['cornerRadius', targetRadius, pillH / 2],
       ['opacity', 1.0, 0.0],
@@ -1030,6 +1152,33 @@ function animateCollapseToIsland(layer, pillW, pillH, pillCenterY, targetW, targ
       const a = makeAnim(specs[i][0], specs[i][1], specs[i][2], collapseCfg);
       if (a) layer.addAnimation_forKey_(a, 'na_col_' + specs[i][0]);
     }
+  } catch (e) {}
+}
+
+function startProgressBarAnimation(cfg) {
+  if (!bannerProgressView) return;
+  const layer = bannerProgressView.layer();
+  if (!layer) return;
+  try { layer.removeAnimationForKey_('na_prog'); } catch (e) {}
+  if (!cfg.bannerShowProgress) {
+    bannerProgressView.setHidden_(true);
+    return;
+  }
+  bannerProgressView.setHidden_(false);
+  const CABasic = cls('CABasicAnimation');
+  const CAMedia = cls('CAMediaTimingFunction');
+  if (!CABasic) return;
+  try {
+    const anim = CABasic.animationWithKeyPath_('transform.scale.x');
+    anim.setFromValue_(1.0);
+    anim.setToValue_(0.0);
+    anim.setDuration_(Math.max(0.5, cfg.bannerDuration));
+    if (CAMedia) {
+      try { anim.setTimingFunction_(CAMedia.functionWithName_('linear')); } catch (e) {}
+    }
+    anim.setFillMode_('both');
+    anim.setRemovedOnCompletion_(false);
+    layer.addAnimation_forKey_(anim, 'na_prog');
   } catch (e) {}
 }
 
@@ -1159,6 +1308,14 @@ function ensureOverlay() {
   bannerBodyLabel.setNumberOfLines_(2);
   bannerCard.addSubview_(bannerBodyLabel);
 
+  bannerProgressView = UIView.alloc().init();
+  bannerProgressView.setUserInteractionEnabled_(false);
+  bannerProgressView.setBackgroundColor_(UIColor.colorWithRed_green_blue_alpha_(0, 0.898, 1, 0.9));
+  bannerProgressView.layer().setCornerRadius_(1.25);
+  try { bannerProgressView.layer().setAnchorPoint_([0, 0.5]); } catch (e) {}
+  bannerProgressView.setHidden_(true);
+  bannerCard.addSubview_(bannerProgressView);
+
   overlayWindow.setHidden_(false);
   whenGone(overlayWindow, 'setHidden:', 1);
   return true;
@@ -1182,25 +1339,61 @@ function layoutBannerCard(cfg, hostW) {
   const bw = Math.min(cfg.bannerWidth, hostW - 16);
   const bh = cfg.bannerHeight;
   const bx = (hostW - bw) / 2 + cfg.offsetX;
-  const by = 10 + cfg.offsetY;
+  const by = cfg.bannerTopOffset + cfg.offsetY;
 
   bannerShadowView.setFrame_([bx, by, bw, bh]);
   bannerCard.setFrame_([0, 0, bw, bh]);
 
-  const iconSize = 38;
-  const iconX = 16;
+  const iconSize = Math.min(cfg.bannerIconSize, Math.max(20, bh - 16));
+  const iconX = 14;
   const iconY = (bh - iconSize) / 2;
-  if (bannerIconView) bannerIconView.setFrame_([iconX, iconY, iconSize, iconSize]);
-  if (bannerIconFallback) bannerIconFallback.setFrame_([iconX, iconY, iconSize, iconSize]);
+  if (bannerIconView) {
+    bannerIconView.setFrame_([iconX, iconY, iconSize, iconSize]);
+    bannerIconView.layer().setCornerRadius_(Math.min(cfg.bannerIconRadius, iconSize / 2));
+  }
+  if (bannerIconFallback) {
+    bannerIconFallback.setFrame_([iconX, iconY, iconSize, iconSize]);
+    bannerIconFallback.layer().setCornerRadius_(Math.min(cfg.bannerIconRadius, iconSize / 2));
+  }
+
+  const UIFont = cls('UIFont');
+  if (UIFont) {
+    bannerTitleLabel.setFont_(UIFont.systemFontOfSize_weight_(cfg.bannerTitleSize, WEIGHT_MAP.semibold));
+    bannerBodyLabel.setFont_(UIFont.systemFontOfSize_weight_(cfg.bannerBodySize, WEIGHT_MAP.regular));
+  }
+  bannerBodyLabel.setNumberOfLines_(cfg.bannerMaxLines);
 
   const textX = iconX + iconSize + 12;
   const timeW = 42;
   const titleW = Math.max(60, bw - textX - timeW - 18);
-  const topY = Math.max(10, (bh - 42) / 2);
+  const titleH = Math.ceil(cfg.bannerTitleSize * 1.35);
+  const bodyEstH = Math.ceil(cfg.bannerBodySize * 1.25 * Math.min(cfg.bannerMaxLines, 2));
+  const topY = Math.max(8, (bh - (titleH + bodyEstH + 2)) / 2 - (cfg.bannerShowProgress ? 2 : 0));
 
-  bannerTitleLabel.setFrame_([textX, topY, titleW, 18]);
+  bannerTitleLabel.setFrame_([textX, topY, titleW, titleH]);
   bannerTimeLabel.setFrame_([bw - timeW - 16, topY + 2, timeW, 14]);
-  bannerBodyLabel.setFrame_([textX, topY + 19, Math.max(60, bw - textX - 18), Math.max(20, bh - topY - 26)]);
+  bannerBodyLabel.setFrame_([textX, topY + titleH + 1, Math.max(60, bw - textX - 18), Math.max(18, bh - (topY + titleH + 7))]);
+
+  if (bannerProgressView) {
+    const px = Math.min(cfg.bannerRadius * 0.6, 22);
+    const pw = Math.max(20, bw - px * 2);
+    bannerProgressView.setFrame_([px, bh - 5.5, pw, 2.5]);
+  }
+}
+
+function applyBannerPalette(cfg, nowMs) {
+  if (!bannerCard) return;
+  const rawBorder = borderColorRGBA(cfg, nowMs);
+  const pal = resolveBannerPalette(cfg, rawBorder);
+  const bg = makeColor(pal.bg);
+  if (bg) bannerCard.setBackgroundColor_(bg);
+  bannerTitleLabel.setTextColor_(makeColor(pal.title));
+  bannerTimeLabel.setTextColor_(makeColor(pal.time));
+  bannerBodyLabel.setTextColor_(makeColor(pal.body));
+  if (bannerProgressView) {
+    const progRGBA = Array.isArray(rawBorder) ? rawBorder : [0.0, 0.898, 1.0, 0.9];
+    bannerProgressView.setBackgroundColor_(makeColor(progRGBA, 0.92));
+  }
 }
 
 function setIdlePillVisible(visible) {
@@ -1260,10 +1453,10 @@ function hideIslandBanner(immediate) {
   }
 
   bannerCollapsing = true;
-  const pillCenterY = 11 + cfg.offsetY + cfg.height / 2;
+  const pillCenterY = cfg.pillTopY + cfg.offsetY + cfg.height / 2;
   const bw = Math.min(cfg.bannerWidth, hostW - 16);
   const bh = cfg.bannerHeight;
-  const targetCenterY = 10 + cfg.offsetY + bh / 2;
+  const targetCenterY = cfg.bannerTopOffset + cfg.offsetY + bh / 2;
   animateCollapseToIsland(bannerShadowView.layer(), cfg.width, cfg.height, pillCenterY, bw, bh, targetCenterY, cfg.bannerRadius, cfg);
   animateCollapseToIsland(bannerCard.layer(), cfg.width, cfg.height, pillCenterY, bw, bh, targetCenterY, cfg.bannerRadius, cfg);
 
@@ -1293,9 +1486,12 @@ function showIslandBanner(info) {
   bannerCollapsing = false;
   lastBannerAppearanceKey = '';
 
+  const nowMs = Date.now();
   setIdlePillVisible(false);
   layoutBannerCard(cfg, hostW);
-  applyTwoLayerStyle(bannerShadowView.layer(), bannerCard.layer(), cfg, Date.now(), cfg.bannerRadius, true);
+  applyBannerPalette(cfg, nowMs);
+  applyTwoLayerStyle(bannerShadowView.layer(), bannerCard.layer(), cfg, nowMs, cfg.bannerRadius, true);
+  startProgressBarAnimation(cfg);
 
   const now = new Date();
   bannerTitleLabel.setText_(String(info.title || info.appName || 'Thông báo'));
@@ -1325,10 +1521,10 @@ function showIslandBanner(info) {
   overlayWindow.setHidden_(false);
   bannerShadowView.setHidden_(false);
 
-  const pillCenterY = 11 + cfg.offsetY + cfg.height / 2;
+  const pillCenterY = cfg.pillTopY + cfg.offsetY + cfg.height / 2;
   const bw = Math.min(cfg.bannerWidth, hostW - 16);
   const bh = cfg.bannerHeight;
-  const targetCenterY = 10 + cfg.offsetY + bh / 2;
+  const targetCenterY = cfg.bannerTopOffset + cfg.offsetY + bh / 2;
   animateExpandFromIsland(bannerShadowView.layer(), cfg.width, cfg.height, pillCenterY, bw, bh, targetCenterY, cfg.bannerRadius, cfg);
   animateExpandFromIsland(bannerCard.layer(), cfg.width, cfg.height, pillCenterY, bw, bh, targetCenterY, cfg.bannerRadius, cfg);
 
@@ -1364,7 +1560,7 @@ function morphNativeBannerView(vc, expanding) {
       const nowMs = Date.now();
       lastBannerAppearanceKey = '';
       applyTwoLayerStyle(layer, layer, cfg, nowMs, cfg.bannerRadius, true);
-      animateExpandFromIsland(layer, cfg.width, cfg.height, 11 + cfg.offsetY + cfg.height / 2, targetW, targetH, 10 + cfg.offsetY + targetH / 2, cfg.bannerRadius, cfg);
+      animateExpandFromIsland(layer, cfg.width, cfg.height, cfg.pillTopY + cfg.offsetY + cfg.height / 2, targetW, targetH, cfg.bannerTopOffset + cfg.offsetY + targetH / 2, cfg.bannerRadius, cfg);
     } else {
       nativeBannerShowing = false;
       if (!bannerActive) setIdlePillVisible(isActive);
@@ -1394,7 +1590,7 @@ function layoutIdlePill(cfg, hostW, leftSize, rightSize, bottomSize) {
   const pillW = cfg.width;
   const pillH = cfg.height;
   const pillX = (hostW - pillW) / 2 + cfg.offsetX;
-  const pillY = 11 + cfg.offsetY;
+  const pillY = cfg.pillTopY + cfg.offsetY;
 
   pillShadowView.setFrame_([pillX, pillY, pillW, pillH]);
   pillView.setFrame_([0, 0, pillW, pillH]);
@@ -1450,6 +1646,7 @@ function tick(force) {
   try { overlayWindow.setHidden_(false); } catch (e) {}
 
   if (bannerActive) {
+    applyBannerPalette(cfg, nowMs);
     applyTwoLayerStyle(bannerShadowView.layer(), bannerCard.layer(), cfg, nowMs, cfg.bannerRadius, true);
     return;
   }
@@ -1468,7 +1665,7 @@ function tick(force) {
   }
 
   const lk = [
-    hostW, hostH, cfg.width, cfg.height, cfg.offsetX, cfg.offsetY, cfg.pillBgAlpha,
+    hostW, hostH, cfg.width, cfg.height, cfg.pillTopY, cfg.offsetX, cfg.offsetY, cfg.pillBgAlpha,
     cachedSizes.left.join(','), cachedSizes.right.join(','), cachedSizes.bottom.join(','),
   ].join('|');
   if (force || textChanged || lk !== lastLayoutKey) {
@@ -1609,6 +1806,7 @@ if (typeof module !== 'undefined' && module.exports) {
     parseColor,
     parseCode,
     borderColorRGBA,
+    resolveBannerPalette,
     solarToLunarVN,
     readConfig,
     showIslandBanner,
