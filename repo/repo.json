@@ -5,12 +5,12 @@
   {
    "id": "com.hoanmaster321.nicebar",
    "name": "NiceBar",
-   "version": "1.0.4",
+   "version": "1.0.5",
    "author": "hoanmaster321",
    "description": "NiceBarX-style status bar customizer with unified Format Code editor, auto dark/light color, tokens, and X/Y position.",
    "section": "Status Bar",
-   "file": "packages/com.hoanmaster321.nicebar-1.0.4.json",
-   "sha256": "decb1b71f6668f2938e351e814b48cf7c93c00a7d2dd3e3181547beb5453de68"
+   "file": "packages/com.hoanmaster321.nicebar-1.0.5.json",
+   "sha256": "123e69011b254929ded9bc1a02023bf1b593a6561048b16d6333f4215cd53f7a"
   }
  ],
  "icon": "icon.png"

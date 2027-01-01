@@ -85,6 +85,17 @@ const LONG_MONTHS = [
   'July', 'August', 'September', 'October', 'November', 'December',
 ];
 
+const VI_WEEKDAYS_SHORT = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+const VI_WEEKDAYS_MED = ['CN', 'Th 2', 'Th 3', 'Th 4', 'Th 5', 'Th 6', 'Th 7'];
+const VI_WEEKDAYS_LONG = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+const VI_MONTHS_SHORT = ['Th1', 'Th2', 'Th3', 'Th4', 'Th5', 'Th6', 'Th7', 'Th8', 'Th9', 'Th10', 'Th11', 'Th12'];
+const VI_MONTHS_LONG = [
+  'Tháng 1', 'Tháng 2', 'Tháng 3', 'Tháng 4', 'Tháng 5', 'Tháng 6',
+  'Tháng 7', 'Tháng 8', 'Tháng 9', 'Tháng 10', 'Tháng 11', 'Tháng 12',
+];
+const VI_THERMAL = ['Mát', 'Ấm', 'Nóng', 'Rất nóng'];
+const EN_THERMAL = ['Cool', 'Fair', 'Warm', 'Hot'];
+
 let isActive = true;
 let trackedViews = new Map(); // hash string -> array of view proxies
 let overlayWindow = null;
@@ -102,7 +113,7 @@ let cachedTokenState = {
   bat: null,
   batnum: null,
   chg: null,
-  temp: null,
+  thermalState: null,
   batteryEnabled: false,
 };
 
@@ -258,9 +269,13 @@ function readConfig() {
   const rawY = Number(pref('offsetY'));
   const rawSpacing = Number(pref('lineSpacing'));
 
+  const langPref = String(pref('lang') || 'Vietnamese').trim().toLowerCase();
+  const lang = langPref === 'english' || langPref === 'en' ? 'en' : 'vi';
+
   return {
     presetName,
     code,
+    lang,
     position,
     offsetX: Number.isNaN(rawX) ? 0 : rawX,
     offsetY: Number.isNaN(rawY) ? 0 : rawY,
@@ -288,8 +303,27 @@ function formatIntlPart(date, opts, fallback) {
   return fallback;
 }
 
-function resolveSystemToken(name, nowMs) {
+function formatPeriodOfDay(hour24, lang) {
+  if (lang === 'en') {
+    if (hour24 < 5) return 'Night';
+    if (hour24 < 11) return 'Morning';
+    if (hour24 < 14) return 'Noon';
+    if (hour24 < 18) return 'Afternoon';
+    return 'Evening';
+  }
+  if (hour24 < 5) return 'Đêm';
+  if (hour24 < 11) return 'Sáng';
+  if (hour24 < 14) return 'Trưa';
+  if (hour24 < 18) return 'Chiều';
+  return 'Tối';
+}
+
+function resolveSystemToken(name, nowMs, date, lang) {
   const k = name.toLowerCase();
+  const useLang = lang === 'en' ? 'en' : 'vi';
+  if (k === 'buoi') {
+    return formatPeriodOfDay(date.getHours(), useLang);
+  }
   if (k === 'ram' || k === 'mem' || k === 'net' || k === 'up' || k === 'down') {
     return '--';
   }
@@ -297,10 +331,12 @@ function resolveSystemToken(name, nowMs) {
     return null;
   }
 
+  const isTemp = k === 'temp' || k === 'thermal';
   const stale = !cachedTokenState.at || nowMs - cachedTokenState.at >= TOKEN_CACHE_MS;
-  if (stale || cachedTokenState[k] === null) {
+  const missing = isTemp ? cachedTokenState.thermalState === null : cachedTokenState[k] === null;
+  if (stale || missing) {
     cachedTokenState.at = nowMs;
-    if (k === 'bat' || k === 'batnum' || k === 'chg' || cachedTokenState.bat !== null) {
+    if (!isTemp || cachedTokenState.bat !== null) {
       try {
         const UIDevice = cls('UIDevice');
         const dev = UIDevice ? UIDevice.currentDevice() : null;
@@ -324,21 +360,27 @@ function resolveSystemToken(name, nowMs) {
         }
       }
     }
-    if (k === 'temp' || k === 'thermal' || cachedTokenState.temp !== null) {
+    if (isTemp || cachedTokenState.thermalState !== null) {
       try {
         const NSProcessInfo = cls('NSProcessInfo');
         const info = NSProcessInfo ? NSProcessInfo.processInfo() : null;
         const st = info ? Number(info.thermalState()) : 0;
-        cachedTokenState.temp = st === 1 ? 'Fair' : st === 2 ? 'Warm' : st === 3 ? 'Hot' : 'Cool';
+        cachedTokenState.thermalState = st >= 0 && st <= 3 ? st : 0;
       } catch (e) {
-        if (cachedTokenState.temp === null) cachedTokenState.temp = 'Cool';
+        if (cachedTokenState.thermalState === null) cachedTokenState.thermalState = 0;
       }
     }
+  }
+  if (isTemp) {
+    const st = cachedTokenState.thermalState !== null ? cachedTokenState.thermalState : 0;
+    const labels = useLang === 'en' ? EN_THERMAL : VI_THERMAL;
+    return labels[st] || labels[0];
   }
   return cachedTokenState[k] !== null && cachedTokenState[k] !== undefined ? cachedTokenState[k] : '--';
 }
 
-function formatDateToken(tok, date) {
+function formatDateToken(tok, date, lang) {
+  const isEn = lang === 'en';
   const year = date.getFullYear();
   const month = date.getMonth();
   const day = date.getDate();
@@ -354,19 +396,20 @@ function formatDateToken(tok, date) {
     case 'yy':
       return pad2(year % 100);
     case 'MMMM':
-      return formatIntlPart(date, { month: 'long' }, LONG_MONTHS[month]);
+      return isEn ? LONG_MONTHS[month] : VI_MONTHS_LONG[month];
     case 'MMM':
-      return formatIntlPart(date, { month: 'short' }, SHORT_MONTHS[month]);
+      return isEn ? SHORT_MONTHS[month] : VI_MONTHS_SHORT[month];
     case 'MM':
       return pad2(month + 1);
     case 'M':
       return String(month + 1);
     case 'EEEE':
-      return formatIntlPart(date, { weekday: 'long' }, LONG_WEEKDAYS[weekday]);
+      return isEn ? LONG_WEEKDAYS[weekday] : VI_WEEKDAYS_LONG[weekday];
     case 'EEE':
+      return isEn ? SHORT_WEEKDAYS[weekday] : VI_WEEKDAYS_MED[weekday];
     case 'EE':
     case 'E':
-      return formatIntlPart(date, { weekday: 'short' }, SHORT_WEEKDAYS[weekday]);
+      return isEn ? SHORT_WEEKDAYS[weekday] : VI_WEEKDAYS_SHORT[weekday];
     case 'dd':
       return pad2(day);
     case 'd':
@@ -388,13 +431,13 @@ function formatDateToken(tok, date) {
     case 's':
       return String(sec);
     case 'a':
-      return hour24 < 12 ? 'AM' : 'PM';
+      return isEn ? (hour24 < 12 ? 'AM' : 'PM') : (hour24 < 12 ? 'SA' : 'CH');
     default:
       return tok;
   }
 }
 
-function renderPattern(raw, date, nowMs) {
+function renderPattern(raw, date, nowMs, lang) {
   if (!raw) return '';
   let out = '';
   let i = 0;
@@ -470,12 +513,12 @@ function renderPattern(raw, date, nowMs) {
       continue;
     }
 
-    // System token: {bat}, {batnum}, {chg}, {temp}, ...
+    // System token: {bat}, {batnum}, {chg}, {temp}, {buoi}, ...
     if (c === '{') {
       const close = raw.indexOf('}', i + 1);
       if (close > i + 1) {
         const tokName = raw.slice(i + 1, close).trim();
-        const val = resolveSystemToken(tokName, nowMs);
+        const val = resolveSystemToken(tokName, nowMs, date, lang);
         if (val !== null) {
           out += val;
           i = close + 1;
@@ -489,7 +532,7 @@ function renderPattern(raw, date, nowMs) {
       let j = i + 1;
       while (j < len && raw[j] === c) j++;
       const run = raw.slice(i, j);
-      const formatted = formatDateToken(run, date);
+      const formatted = formatDateToken(run, date, lang);
       if (formatted !== run) {
         out += formatted;
         i = j;
@@ -598,7 +641,7 @@ function unquoteRaw(val) {
   return s.replace(/\/n/g, '\n').replace(/\\n/g, '\n');
 }
 
-function parseDirective(body, date, nowMs) {
+function parseDirective(body, date, nowMs, lang) {
   if (!body.includes('=')) return null;
   const pairs = splitDirectivePairs(body);
   let recognized = false;
@@ -629,7 +672,7 @@ function parseDirective(body, date, nowMs) {
     recognized = true;
 
     if (key === 'text' || key === 't' || key === 'txt') {
-      seg.text += renderPattern(val, date, nowMs);
+      seg.text += renderPattern(val, date, nowMs, lang);
     } else if (key === 'raw' || key === 'r') {
       seg.text += unquoteRaw(val);
     } else if (key === 'size' || key === 'sz' || key === 's') {
@@ -676,16 +719,17 @@ function parseDirective(body, date, nowMs) {
   return recognized ? seg : null;
 }
 
-function parseCode(code, date) {
+function parseCode(code, date, lang) {
   const src = String(code || '');
   if (!src) return [];
+  const useLang = lang === 'en' ? 'en' : 'vi';
   const nowMs = date.getTime();
   const segments = [];
   let plain = '';
 
   function flushPlain() {
     if (!plain) return;
-    const text = renderPattern(plain, date, nowMs);
+    const text = renderPattern(plain, date, nowMs, useLang);
     if (text) segments.push({ text });
     plain = '';
   }
@@ -696,7 +740,7 @@ function parseCode(code, date) {
     if (c === '(') {
       const close = findMatchingParen(src, i);
       if (close > i) {
-        const seg = parseDirective(src.slice(i + 1, close), date, nowMs);
+        const seg = parseDirective(src.slice(i + 1, close), date, nowMs, useLang);
         if (seg) {
           flushPlain();
           if (seg.text) segments.push(seg);
@@ -736,6 +780,7 @@ function segmentsNeedAdaptiveColor(cfg, segments) {
 function buildCacheKey(cfg, segments) {
   const trackAdaptive = segmentsNeedAdaptiveColor(cfg, segments) ? adaptiveColorKey : '';
   let key = [
+    cfg.lang,
     cfg.position,
     cfg.offsetX,
     cfg.offsetY,
@@ -1025,7 +1070,7 @@ function applyCurrentToView(view) {
     } catch (e) {}
   }
   const cfg = readConfig();
-  const segments = parseCode(cfg.code, new Date());
+  const segments = parseCode(cfg.code, new Date(), cfg.lang);
   const lines = countLines(segments);
   const attr = buildAttributedString(cfg, segments);
   applyToView(view, cfg, attr, lines);
@@ -1080,7 +1125,7 @@ function tick(force) {
   }
 
   const now = new Date();
-  const segments = parseCode(cfg.code, now);
+  const segments = parseCode(cfg.code, now, cfg.lang);
   const key = buildCacheKey(cfg, segments);
   if (!force && lastRenderedKey === key) return;
   lastRenderedKey = key;
@@ -1139,7 +1184,7 @@ function captureAdaptiveColor(attributes) {
         overlayLabel.setTextColor_(candidate);
       } catch (e) {}
     }
-    const segments = parseCode(cfg.code, new Date());
+    const segments = parseCode(cfg.code, new Date(), cfg.lang);
     if (segmentsNeedAdaptiveColor(cfg, segments)) {
       lastRenderedKey = null;
       tick(true);
