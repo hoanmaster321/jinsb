@@ -1,7 +1,7 @@
 {
   "id": "com.hoanmaster321.nicebar",
   "name": "NiceBar",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "author": "hoanmaster321",
   "section": "Status Bar",
   "description": "NiceBarX-style status bar customizer with unified Format Code editor, auto dark/light color, tokens, and X/Y position.",
@@ -122,7 +122,23 @@
     },
     {
       "kind": "note",
-      "title": "Edit Format Code directly (leave color= out for true iOS auto dark/light color). Vietnamese tokens: E (T2..T7, CN), EEE (Th 2..Th 7), EEEE (Thứ Hai..Chủ Nhật), MMM/MMMM (Th1/Tháng 1), a (SA/CH), {buoi} (Đêm/Sáng/Trưa/Chiều/Tối), {bat} {batnum} {chg} {temp}. Line break: /n or \\n. Literal text: \"text\". Turn off 2nd when using Clock mode."
+      "title": "=== CÚ PHÁP NHẬP CODE ===\n(text=...,size=...,color=...,bgcolor=...,bold=1,italic=1,weight=...,y=...,alpha=...,kern=...)"
+    },
+    {
+      "kind": "note",
+      "title": "• Tham số:\n  text= (t=): chuỗi ngày giờ & biến | raw= (r=): chữ nguyên văn\n  size= (sz=): cỡ chữ | color= (c=): màu #RRGGBB hoặc tên (red, gold, cyan...) — bỏ trống = tự động đen/trắng theo nền iOS | bgcolor= (bg=): màu nền\n  bold=1 / italic=1: đậm / nghiêng | weight=: ultralight, thin, light, regular, medium, semibold, bold, heavy, black\n  y=: lệch lên/xuống từng đoạn | alpha=: độ mờ 0.0–1.0 | kern=: giãn chữ\n  Xuống dòng: /n hoặc \\n | Chữ cố định: đặt trong \"...\" (vd \"★ VIP\", \" · \")"
+    },
+    {
+      "kind": "note",
+      "title": "• Mã ngày giờ (Tiếng Việt):\n  Giờ: HH (24h), hh (12h), mm (phút), ss (giây), a (SA/CH), {buoi} (Đêm/Sáng/Trưa/Chiều/Tối)\n  Thứ: E (T2..T7, CN), EEE (Th 2..Th 7), EEEE (Thứ Hai..Chủ Nhật)\n  Ngày/tháng/năm: dd, MM, MMM (Th1..Th12), MMMM (Tháng 1..Tháng 12), yy, yyyy"
+    },
+    {
+      "kind": "note",
+      "title": "• Biến hệ thống:\n  {bat} (85%), {batnum} (85), {chg} (⚡ khi sạc), {temp} (Mát/Ấm/Nóng/Rất nóng)"
+    },
+    {
+      "kind": "note",
+      "title": "• Ví dụ nhập nhanh:\n  (text=HH:mm,size=15,bold=1)/n(text=E dd/MM,size=8.5)(text=\" · \",size=8.5)(text={bat}{chg},size=8.5,color=#34C759,bold=1)\n  (text=HH:mm,size=15,bold=1)(text=\" \",size=8)(text={buoi},size=9,color=#FF9500)/n(text=EEEE dd/MM,size=8)\n• Lưu ý: tắt 2nd khi dùng chế độ Clock."
     }
   ]
 }
