@@ -281,7 +281,7 @@ static void nbKeepOverlayShown(void) {
 #pragma mark - View Refresh & Timer
 
 static void resetTrackedTransforms(void) {
-    for (STUIStatusBarStringView *view in sTrackedTimeViews) {
+    for (STUIStatusBarStringView *view in [sTrackedTimeViews allObjects]) {
         @try { view.transform = CGAffineTransformIdentity; } @catch (__unused NSException *e) {}
     }
 }
@@ -300,7 +300,7 @@ static void configureAndApplyView(STUIStatusBarStringView *view, NSAttributedStr
 }
 
 static void applyToTrackedViews(NSAttributedString *attributed, NSInteger lines) {
-    for (STUIStatusBarStringView *view in sTrackedTimeViews) {
+    for (STUIStatusBarStringView *view in [sTrackedTimeViews allObjects]) {
         if (view.window || view.superview) {
             configureAndApplyView(view, attributed, lines);
         }

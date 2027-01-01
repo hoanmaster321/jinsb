@@ -210,7 +210,7 @@ static NSAttributedString *buildTimeString(void) {
 #pragma mark - View Refresh & Timer
 
 static void applyFormattedStringToViews(NSAttributedString *attributed) {
-    for (STUIStatusBarStringView *view in sTrackedTimeViews) {
+    for (STUIStatusBarStringView *view in [sTrackedTimeViews allObjects]) {     // a copy: a hook can add a clock meanwhile
         if (view.window || view.superview) {
             view.numberOfLines = 2;
             view.textAlignment = NSTextAlignmentCenter;

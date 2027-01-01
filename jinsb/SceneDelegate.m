@@ -37,6 +37,7 @@
     self.window.rootViewController = tabs;
     [self.window makeKeyAndVisible];
     [log.viewControllers.firstObject loadViewIfNeeded];      // the log's controller reads the launch arguments, whichever tab is in front
+    [sources.viewControllers.firstObject loadViewIfNeeded];  // it looks for updates and puts their number on its tab
 }
 
 

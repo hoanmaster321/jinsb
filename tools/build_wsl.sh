@@ -26,9 +26,10 @@ echo "==> Lipo: $LIPO"
 rm -rf "$BUILD_DIR"
 mkdir -p "$BUILD_DIR/objs" "$OUT_DIR"
 
-# 1. Regenerate built-in source JSON
-echo "==> Generating built-in source..."
+# 1. Regenerate built-in source JSON and stay.json
+echo "==> Generating built-in source and stay.json..."
 python3 "$ROOT/tools/make_source.py" "$ROOT/source" --inline "$ROOT/jinsb/default_source.json"
+python3 "$ROOT/tools/make_stay.py"
 
 # 2. Rebuild tweaked assembly files (2nd, NiceBar) if logos.pl is available
 LOGOS_DIR="${LOGOS_DIR:-/tmp/theos-logos}"
@@ -226,6 +227,8 @@ cp "$FAT_BIN" "$APP/jinsb"
 chmod +x "$APP/jinsb"
 
 cp "$ROOT/jinsb/default_source.json" "$APP/"
+cp "$ROOT/jinsb/resident.js" "$APP/"
+cp "$ROOT/jinsb/stay.json" "$APP/"
 cp "$ROOT/jinsb/respring.html" "$APP/"
 cp "$ROOT/jinsb/Cylinder/CylinderScripts.json" "$APP/"
 cp "$ROOT/jinsb/zh-Hans.lproj/Localizable.strings" "$APP/zh-Hans.lproj/"
@@ -254,7 +257,7 @@ info.update({
     'CFBundleInfoDictionaryVersion': '6.0',
     'CFBundleName': 'jinsb',
     'CFBundlePackageType': 'APPL',
-    'CFBundleShortVersionString': '2.2.1',
+    'CFBundleShortVersionString': '2.6.0',
     'CFBundleVersion': '1',
     'CFBundleSupportedPlatforms': ['iPhoneOS'],
     'DTPlatformName': 'iphoneos',

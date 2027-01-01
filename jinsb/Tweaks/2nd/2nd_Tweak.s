@@ -589,11 +589,17 @@ Lloh69:
 	adrp	x8, _sTrackedTimeViews@PAGE
 Lloh70:
 	ldr	x0, [x8, _sTrackedTimeViews@PAGEOFF]
-	bl	_objc_retain
 Lloh71:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.118@PAGE
 Lloh72:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.118@PAGEOFF]
+	bl	_objc_msgSend
+	mov	x29, x29
+	bl	_objc_retainAutoreleasedReturnValue
+Lloh73:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.120@PAGE
+Lloh74:
+	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.120@PAGEOFF]
 	add	x2, sp, #80
 	add	x3, sp, #144
 	str	x0, [sp, #56]                   ; 8-byte Folded Spill
@@ -608,26 +614,26 @@ Lloh72:
 LBB7_4:                                 ; =>This Loop Header: Depth=1
                                         ;     Child Loop BB7_5 Depth 2
 	mov	x27, #0                         ; =0x0
-Lloh73:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.106@PAGE
-Lloh74:
-	ldr	x26, [x8, _OBJC_SELECTOR_REFERENCES_.106@PAGEOFF]
 Lloh75:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.120@PAGE
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.106@PAGE
 Lloh76:
-	ldr	x8, [x8, _OBJC_SELECTOR_REFERENCES_.120@PAGEOFF]
-	str	x8, [sp, #48]                   ; 8-byte Folded Spill
+	ldr	x26, [x8, _OBJC_SELECTOR_REFERENCES_.106@PAGEOFF]
 Lloh77:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.38@PAGE
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.122@PAGE
 Lloh78:
-	ldr	x28, [x8, _OBJC_SELECTOR_REFERENCES_.38@PAGEOFF]
+	ldr	x8, [x8, _OBJC_SELECTOR_REFERENCES_.122@PAGEOFF]
+	str	x8, [sp, #48]                   ; 8-byte Folded Spill
 Lloh79:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.36@PAGE
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.38@PAGE
 Lloh80:
-	ldr	x21, [x8, _OBJC_SELECTOR_REFERENCES_.36@PAGEOFF]
+	ldr	x28, [x8, _OBJC_SELECTOR_REFERENCES_.38@PAGEOFF]
 Lloh81:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.8@PAGE
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.36@PAGE
 Lloh82:
+	ldr	x21, [x8, _OBJC_SELECTOR_REFERENCES_.36@PAGEOFF]
+Lloh83:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.8@PAGE
+Lloh84:
 	ldr	x19, [x8, _OBJC_SELECTOR_REFERENCES_.8@PAGEOFF]
 LBB7_5:                                 ;   Parent Loop BB7_4 Depth=1
                                         ; =>  This Inner Loop Header: Depth=2
@@ -702,11 +708,11 @@ LBB7_14:
 	mov	x0, x19
 	bl	_objc_release
 	ldur	x8, [x29, #-96]
-Lloh83:
-	adrp	x9, ___stack_chk_guard@GOTPAGE
-Lloh84:
-	ldr	x9, [x9, ___stack_chk_guard@GOTPAGEOFF]
 Lloh85:
+	adrp	x9, ___stack_chk_guard@GOTPAGE
+Lloh86:
+	ldr	x9, [x9, ___stack_chk_guard@GOTPAGEOFF]
+Lloh87:
 	ldr	x9, [x9]
 	cmp	x9, x8
 	b.ne	LBB7_16
@@ -728,18 +734,20 @@ LBB7_16:
 	.loh AdrpLdr	Lloh57, Lloh58
 	.loh AdrpLdrGotLdr	Lloh54, Lloh55, Lloh56
 	.loh AdrpLdr	Lloh65, Lloh66
+	.loh AdrpLdr	Lloh73, Lloh74
 	.loh AdrpLdr	Lloh71, Lloh72
+	.loh AdrpAdrp	Lloh69, Lloh71
 	.loh AdrpLdr	Lloh69, Lloh70
 	.loh AdrpAdd	Lloh67, Lloh68
+	.loh AdrpLdr	Lloh83, Lloh84
+	.loh AdrpAdrp	Lloh81, Lloh83
 	.loh AdrpLdr	Lloh81, Lloh82
 	.loh AdrpAdrp	Lloh79, Lloh81
 	.loh AdrpLdr	Lloh79, Lloh80
-	.loh AdrpAdrp	Lloh77, Lloh79
 	.loh AdrpLdr	Lloh77, Lloh78
+	.loh AdrpAdrp	Lloh75, Lloh77
 	.loh AdrpLdr	Lloh75, Lloh76
-	.loh AdrpAdrp	Lloh73, Lloh75
-	.loh AdrpLdr	Lloh73, Lloh74
-	.loh AdrpLdrGotLdr	Lloh83, Lloh84, Lloh85
+	.loh AdrpLdrGotLdr	Lloh85, Lloh86, Lloh87
 	.cfi_endproc
                                         ; -- End function
 	.p2align	2                               ; -- Begin function isClockString
@@ -760,9 +768,9 @@ _isClockString:                         ; @isClockString
 	.cfi_offset w22, -48
 	mov	x19, x0
 	bl	_objc_retain
-Lloh86:
+Lloh88:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.25@PAGE
-Lloh87:
+Lloh89:
 	ldr	x20, [x8, _OBJC_SELECTOR_REFERENCES_.25@PAGEOFF]
 	mov	x1, x20
 	bl	_objc_msgSend
@@ -778,9 +786,9 @@ LBB8_2:
 	mov	w20, #0                         ; =0x0
 	b	LBB8_6
 LBB8_3:
-Lloh88:
+Lloh90:
 	adrp	x8, _isClockString.onceToken@PAGE
-Lloh89:
+Lloh91:
 	ldr	x8, [x8, _isClockString.onceToken@PAGEOFF]
 	cmn	x8, #1
 	b.ne	LBB8_7
@@ -788,17 +796,17 @@ Lloh89:
 	; InlineAsm Start
 	; InlineAsm End
 LBB8_5:
-Lloh90:
+Lloh92:
 	adrp	x8, _isClockString.clockRegex@PAGE
-Lloh91:
+Lloh93:
 	ldr	x21, [x8, _isClockString.clockRegex@PAGEOFF]
 	mov	x0, x19
 	mov	x1, x20
 	bl	_objc_msgSend
 	mov	x5, x0
-Lloh92:
+Lloh94:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.34@PAGE
-Lloh93:
+Lloh95:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.34@PAGEOFF]
 	mov	x0, x21
 	mov	x2, x19
@@ -818,10 +826,10 @@ LBB8_6:
 LBB8_7:
 	bl	_isClockString.cold.1
 	b	LBB8_5
-	.loh AdrpLdr	Lloh86, Lloh87
 	.loh AdrpLdr	Lloh88, Lloh89
-	.loh AdrpLdr	Lloh92, Lloh93
 	.loh AdrpLdr	Lloh90, Lloh91
+	.loh AdrpLdr	Lloh94, Lloh95
+	.loh AdrpLdr	Lloh92, Lloh93
 	.cfi_endproc
                                         ; -- End function
 	.p2align	2                               ; -- Begin function __isClockString_block_invoke
@@ -834,17 +842,17 @@ ___isClockString_block_invoke:          ; @__isClockString_block_invoke
 	.cfi_def_cfa w29, 16
 	.cfi_offset w30, -8
 	.cfi_offset w29, -16
-Lloh94:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_@PAGE
-Lloh95:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_@PAGEOFF]
 Lloh96:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.32@PAGE
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_@PAGE
 Lloh97:
-	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.32@PAGEOFF]
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_@PAGEOFF]
 Lloh98:
-	adrp	x2, l__unnamed_cfstring_.30@PAGE
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.32@PAGE
 Lloh99:
+	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.32@PAGEOFF]
+Lloh100:
+	adrp	x2, l__unnamed_cfstring_.30@PAGE
+Lloh101:
 	add	x2, x2, l__unnamed_cfstring_.30@PAGEOFF
 	mov	x3, #0                          ; =0x0
 	mov	x4, #0                          ; =0x0
@@ -858,10 +866,10 @@ Lloh99:
 	ldp	x29, x30, [sp], #16             ; 16-byte Folded Reload
 	autibsp
 	b	_objc_release
-	.loh AdrpAdd	Lloh98, Lloh99
+	.loh AdrpAdd	Lloh100, Lloh101
+	.loh AdrpLdr	Lloh98, Lloh99
+	.loh AdrpAdrp	Lloh96, Lloh98
 	.loh AdrpLdr	Lloh96, Lloh97
-	.loh AdrpAdrp	Lloh94, Lloh96
-	.loh AdrpLdr	Lloh94, Lloh95
 	.cfi_endproc
                                         ; -- End function
 	.p2align	2                               ; -- Begin function applyTimeString
@@ -884,16 +892,16 @@ _applyTimeString:                       ; @applyTimeString
 	bl	_objc_retain
 	bl	_objc_autoreleasePoolPush
 	mov	x20, x0
-Lloh100:
+Lloh102:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.36@PAGE
-Lloh101:
+Lloh103:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.36@PAGEOFF]
 	mov	x0, x19
 	mov	w2, #1                          ; =0x1
 	bl	_objc_msgSend
-Lloh102:
+Lloh104:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.38@PAGE
-Lloh103:
+Lloh105:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.38@PAGEOFF]
 	mov	x0, x19
 	mov	w2, #2                          ; =0x2
@@ -902,9 +910,9 @@ Lloh103:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x21, x0
-Lloh104:
+Lloh106:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.8@PAGE
-Lloh105:
+Lloh107:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.8@PAGEOFF]
 	mov	x0, x19
 	mov	x2, x21
@@ -915,13 +923,13 @@ Lloh105:
 	ldr	x0, [x21, _sTrackedTimeViews@PAGEOFF]
 	cbnz	x0, LBB10_2
 ; %bb.1:
-Lloh106:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.39@PAGE
-Lloh107:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.39@PAGEOFF]
 Lloh108:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.41@PAGE
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.39@PAGE
 Lloh109:
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.39@PAGEOFF]
+Lloh110:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.41@PAGE
+Lloh111:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.41@PAGEOFF]
 	bl	_objc_msgSend
 	mov	x29, x29
@@ -932,9 +940,9 @@ Lloh109:
 	bl	_objc_release
 	ldr	x0, [x21, _sTrackedTimeViews@PAGEOFF]
 LBB10_2:
-Lloh110:
+Lloh112:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.43@PAGE
-Lloh111:
+Lloh113:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.43@PAGEOFF]
 	mov	x2, x19
 	bl	_objc_msgSend
@@ -946,13 +954,13 @@ Lloh111:
 	ldp	x22, x21, [sp], #48             ; 16-byte Folded Reload
 	autibsp
 	b	_objc_release
+	.loh AdrpLdr	Lloh106, Lloh107
 	.loh AdrpLdr	Lloh104, Lloh105
 	.loh AdrpLdr	Lloh102, Lloh103
-	.loh AdrpLdr	Lloh100, Lloh101
-	.loh AdrpLdr	Lloh108, Lloh109
-	.loh AdrpAdrp	Lloh106, Lloh108
-	.loh AdrpLdr	Lloh106, Lloh107
 	.loh AdrpLdr	Lloh110, Lloh111
+	.loh AdrpAdrp	Lloh108, Lloh110
+	.loh AdrpLdr	Lloh108, Lloh109
+	.loh AdrpLdr	Lloh112, Lloh113
 	.cfi_endproc
                                         ; -- End function
 	.p2align	2                               ; -- Begin function buildTimeString
@@ -1030,31 +1038,31 @@ _formatStatusLines:                     ; @formatStatusLines
 	.cfi_offset b9, -112
 	mov	x19, x1
 	mov	x20, x0
-Lloh112:
-	adrp	x22, l_.str.12@PAGE
-Lloh113:
-	add	x22, x22, l_.str.12@PAGEOFF
 Lloh114:
-	adrp	x1, l_.str.52@PAGE
+	adrp	x22, l_.str.12@PAGE
 Lloh115:
+	add	x22, x22, l_.str.12@PAGEOFF
+Lloh116:
+	adrp	x1, l_.str.52@PAGE
+Lloh117:
 	add	x1, x1, l_.str.52@PAGEOFF
 	mov	x0, x22
 	bl	_rl_pref_string
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x21, x0
-Lloh116:
+Lloh118:
 	adrp	x1, l_.str.53@PAGE
-Lloh117:
+Lloh119:
 	add	x1, x1, l_.str.53@PAGEOFF
 	mov	x0, x22
 	bl	_rl_pref_string
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x22, x0
-Lloh118:
+Lloh120:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.25@PAGE
-Lloh119:
+Lloh121:
 	ldr	x23, [x8, _OBJC_SELECTOR_REFERENCES_.25@PAGEOFF]
 	mov	x0, x21
 	mov	x1, x23
@@ -1067,9 +1075,9 @@ Lloh119:
 	bl	_objc_retainAutoreleasedReturnValue
 	b	LBB12_3
 LBB12_2:
-Lloh120:
+Lloh122:
 	adrp	x0, l__unnamed_cfstring_@PAGE
-Lloh121:
+Lloh123:
 	add	x0, x0, l__unnamed_cfstring_@PAGEOFF
 LBB12_3:
 	adrp	x25, _sTimeFormat@PAGE
@@ -1088,9 +1096,9 @@ LBB12_3:
 	bl	_objc_retainAutoreleasedReturnValue
 	b	LBB12_6
 LBB12_5:
-Lloh122:
+Lloh124:
 	adrp	x0, l__unnamed_cfstring_.3@PAGE
-Lloh123:
+Lloh125:
 	add	x0, x0, l__unnamed_cfstring_.3@PAGEOFF
 LBB12_6:
 	adrp	x24, _sDateFormat@PAGE
@@ -1098,20 +1106,20 @@ LBB12_6:
 	str	x0, [x24, _sDateFormat@PAGEOFF]
 	mov	x0, x8
 	bl	_objc_release
-Lloh124:
-	adrp	x23, l_.str.12@PAGE
-Lloh125:
-	add	x23, x23, l_.str.12@PAGEOFF
 Lloh126:
-	adrp	x1, l_.str.54@PAGE
+	adrp	x23, l_.str.12@PAGE
 Lloh127:
+	add	x23, x23, l_.str.12@PAGEOFF
+Lloh128:
+	adrp	x1, l_.str.54@PAGE
+Lloh129:
 	add	x1, x1, l_.str.54@PAGEOFF
 	mov	x0, x23
 	bl	_rl_pref_double
 	mov.16b	v8, v0
-Lloh128:
+Lloh130:
 	adrp	x1, l_.str.55@PAGE
-Lloh129:
+Lloh131:
 	add	x1, x1, l_.str.55@PAGEOFF
 	mov	x0, x23
 	bl	_rl_pref_double
@@ -1119,34 +1127,34 @@ Lloh129:
 	fcmp	d8, d1
 	fmov	d2, #15.00000000
 	fcsel	d2, d8, d2, ge
-Lloh130:
+Lloh132:
 	adrp	x8, _sStyle.0@PAGE
 	str	d2, [x8, _sStyle.0@PAGEOFF]
 	fcmp	d0, d1
 	fmov	d1, #8.00000000
 	fcsel	d0, d0, d1, ge
-Lloh131:
+Lloh133:
 	adrp	x8, _sStyle.1@PAGE
 	str	d0, [x8, _sStyle.1@PAGEOFF]
-Lloh132:
+Lloh134:
 	adrp	x1, l_.str.56@PAGE
-Lloh133:
+Lloh135:
 	add	x1, x1, l_.str.56@PAGEOFF
 	mov	x0, x23
 	bl	_rl_pref_choice
 	cmp	w0, #3
 	b.hi	LBB12_8
 ; %bb.7:
-Lloh134:
+Lloh136:
 	adrp	x8, l_switch.table.formatStatusLines@PAGE
-Lloh135:
+Lloh137:
 	add	x8, x8, l_switch.table.formatStatusLines@PAGEOFF
 	ldr	x8, [x8, w0, uxtw #3]
 	b	LBB12_9
 LBB12_8:
-Lloh136:
+Lloh138:
 	adrp	x8, _UIFontWeightSemibold@GOTPAGE
-Lloh137:
+Lloh139:
 	ldr	x8, [x8, _UIFontWeightSemibold@GOTPAGEOFF]
 LBB12_9:
 	ldr	d0, [x8]
@@ -1160,9 +1168,9 @@ LBB12_9:
 	ldr	x8, [x23, _sTimeFormatter@PAGEOFF]
 	cbnz	x8, LBB12_11
 ; %bb.10:
-Lloh138:
+Lloh140:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.79@PAGE
-Lloh139:
+Lloh141:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.79@PAGEOFF]
 	bl	_objc_alloc_init
 	ldr	x8, [x23, _sTimeFormatter@PAGEOFF]
@@ -1173,9 +1181,9 @@ LBB12_11:
 	adrp	x22, _sCachedTimePattern@PAGE
 	ldr	x0, [x22, _sCachedTimePattern@PAGEOFF]
 	ldr	x2, [x25, _sTimeFormat@PAGEOFF]
-Lloh140:
+Lloh142:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.81@PAGE
-Lloh141:
+Lloh143:
 	ldr	x21, [x8, _OBJC_SELECTOR_REFERENCES_.81@PAGEOFF]
 	mov	x1, x21
 	bl	_objc_msgSend
@@ -1199,31 +1207,31 @@ LBB12_13:
 	ldr	x8, [x25, _sDateFormatter@PAGEOFF]
 	cbnz	x8, LBB12_15
 ; %bb.14:
-Lloh142:
+Lloh144:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.79@PAGE
-Lloh143:
+Lloh145:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.79@PAGEOFF]
 	bl	_objc_alloc_init
 	ldr	x8, [x25, _sDateFormatter@PAGEOFF]
 	str	x0, [x25, _sDateFormatter@PAGEOFF]
 	mov	x0, x8
 	bl	_objc_release
-Lloh144:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.86@PAGE
-Lloh145:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.86@PAGEOFF]
 Lloh146:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.88@PAGE
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.86@PAGE
 Lloh147:
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.86@PAGEOFF]
+Lloh148:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.88@PAGE
+Lloh149:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.88@PAGEOFF]
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x22, x0
 	ldr	x0, [x25, _sDateFormatter@PAGEOFF]
-Lloh148:
+Lloh150:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.90@PAGE
-Lloh149:
+Lloh151:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.90@PAGEOFF]
 	mov	x2, x22
 	bl	_objc_msgSend
@@ -1249,22 +1257,22 @@ LBB12_15:
 	ldr	x1, [x26, _OBJC_SELECTOR_REFERENCES_.85@PAGEOFF]
 	bl	_objc_msgSend
 LBB12_17:
-Lloh150:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.44@PAGE
-Lloh151:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.44@PAGEOFF]
 Lloh152:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.46@PAGE
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.44@PAGE
 Lloh153:
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.44@PAGEOFF]
+Lloh154:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.46@PAGE
+Lloh155:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.46@PAGEOFF]
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x21, x0
 	ldr	x0, [x23, _sTimeFormatter@PAGEOFF]
-Lloh154:
+Lloh156:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.48@PAGE
-Lloh155:
+Lloh157:
 	ldr	x22, [x8, _OBJC_SELECTOR_REFERENCES_.48@PAGEOFF]
 	mov	x1, x22
 	mov	x2, x21
@@ -1272,9 +1280,9 @@ Lloh155:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x23, x0
-Lloh156:
+Lloh158:
 	adrp	x24, l__unnamed_cfstring_.51@PAGE
-Lloh157:
+Lloh159:
 	add	x24, x24, l__unnamed_cfstring_.51@PAGEOFF
 	cmp	x0, #0
 	csel	x0, x24, x0, eq
@@ -1305,31 +1313,31 @@ Lloh157:
 	ldp	d9, d8, [sp], #112              ; 16-byte Folded Reload
 	autibsp
 	b	_objc_release
-	.loh AdrpLdr	Lloh118, Lloh119
+	.loh AdrpLdr	Lloh120, Lloh121
+	.loh AdrpAdd	Lloh118, Lloh119
 	.loh AdrpAdd	Lloh116, Lloh117
 	.loh AdrpAdd	Lloh114, Lloh115
-	.loh AdrpAdd	Lloh112, Lloh113
-	.loh AdrpAdd	Lloh120, Lloh121
 	.loh AdrpAdd	Lloh122, Lloh123
-	.loh AdrpAdd	Lloh132, Lloh133
-	.loh AdrpAdrp	Lloh130, Lloh131
-	.loh AdrpAdd	Lloh128, Lloh129
-	.loh AdrpAdd	Lloh126, Lloh127
 	.loh AdrpAdd	Lloh124, Lloh125
 	.loh AdrpAdd	Lloh134, Lloh135
-	.loh AdrpLdrGot	Lloh136, Lloh137
-	.loh AdrpLdr	Lloh138, Lloh139
+	.loh AdrpAdrp	Lloh132, Lloh133
+	.loh AdrpAdd	Lloh130, Lloh131
+	.loh AdrpAdd	Lloh128, Lloh129
+	.loh AdrpAdd	Lloh126, Lloh127
+	.loh AdrpAdd	Lloh136, Lloh137
+	.loh AdrpLdrGot	Lloh138, Lloh139
 	.loh AdrpLdr	Lloh140, Lloh141
-	.loh AdrpLdr	Lloh148, Lloh149
-	.loh AdrpLdr	Lloh146, Lloh147
-	.loh AdrpAdrp	Lloh144, Lloh146
-	.loh AdrpLdr	Lloh144, Lloh145
 	.loh AdrpLdr	Lloh142, Lloh143
-	.loh AdrpAdd	Lloh156, Lloh157
-	.loh AdrpLdr	Lloh154, Lloh155
-	.loh AdrpLdr	Lloh152, Lloh153
-	.loh AdrpAdrp	Lloh150, Lloh152
 	.loh AdrpLdr	Lloh150, Lloh151
+	.loh AdrpLdr	Lloh148, Lloh149
+	.loh AdrpAdrp	Lloh146, Lloh148
+	.loh AdrpLdr	Lloh146, Lloh147
+	.loh AdrpLdr	Lloh144, Lloh145
+	.loh AdrpAdd	Lloh158, Lloh159
+	.loh AdrpLdr	Lloh156, Lloh157
+	.loh AdrpLdr	Lloh154, Lloh155
+	.loh AdrpAdrp	Lloh152, Lloh154
+	.loh AdrpLdr	Lloh152, Lloh153
 	.cfi_endproc
                                         ; -- End function
 	.p2align	2                               ; -- Begin function attributedStringForLines
@@ -1363,26 +1371,26 @@ _attributedStringForLines:              ; @attributedStringForLines
 	.cfi_offset b9, -112
 	mov	x19, x1
 	mov	x24, x0
-Lloh158:
-	adrp	x8, ___stack_chk_guard@GOTPAGE
-Lloh159:
-	ldr	x8, [x8, ___stack_chk_guard@GOTPAGEOFF]
 Lloh160:
+	adrp	x8, ___stack_chk_guard@GOTPAGE
+Lloh161:
+	ldr	x8, [x8, ___stack_chk_guard@GOTPAGEOFF]
+Lloh162:
 	ldr	x8, [x8]
 	str	x8, [sp, #40]
 	adrp	x22, _OBJC_CLASSLIST_REFERENCES_$_.91@PAGE
 	ldr	x20, [x22, _OBJC_CLASSLIST_REFERENCES_$_.91@PAGEOFF]
-Lloh161:
-	adrp	x8, _sStyle.0@PAGE
-Lloh162:
-	ldr	d8, [x8, _sStyle.0@PAGEOFF]
 Lloh163:
-	adrp	x8, _sStyle.2@PAGE
+	adrp	x8, _sStyle.0@PAGE
 Lloh164:
-	ldr	d9, [x8, _sStyle.2@PAGEOFF]
+	ldr	d8, [x8, _sStyle.0@PAGEOFF]
 Lloh165:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.93@PAGE
+	adrp	x8, _sStyle.2@PAGE
 Lloh166:
+	ldr	d9, [x8, _sStyle.2@PAGEOFF]
+Lloh167:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.93@PAGE
+Lloh168:
 	ldr	x21, [x8, _OBJC_SELECTOR_REFERENCES_.93@PAGEOFF]
 	mov	x0, x1
 	bl	_objc_retain
@@ -1398,24 +1406,24 @@ Lloh166:
 	mov	x23, x0
 	str	x0, [sp]                        ; 8-byte Folded Spill
 	ldr	x0, [x22, _OBJC_CLASSLIST_REFERENCES_$_.91@PAGEOFF]
-Lloh167:
-	adrp	x8, _sStyle.1@PAGE
-Lloh168:
-	ldr	d0, [x8, _sStyle.1@PAGEOFF]
 Lloh169:
-	adrp	x8, _UIFontWeightRegular@GOTPAGE
+	adrp	x8, _sStyle.1@PAGE
 Lloh170:
-	ldr	x8, [x8, _UIFontWeightRegular@GOTPAGEOFF]
+	ldr	d0, [x8, _sStyle.1@PAGEOFF]
 Lloh171:
+	adrp	x8, _UIFontWeightRegular@GOTPAGE
+Lloh172:
+	ldr	x8, [x8, _UIFontWeightRegular@GOTPAGEOFF]
+Lloh173:
 	ldr	d1, [x8]
 	mov	x1, x21
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x22, x0
-Lloh172:
+Lloh174:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.94@PAGE
-Lloh173:
+Lloh175:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.94@PAGEOFF]
 	bl	_objc_alloc_init
 	mov	x21, x0
@@ -1423,20 +1431,20 @@ Lloh173:
 	ldr	x0, [x28, _OBJC_CLASSLIST_REFERENCES_$_.95@PAGEOFF]
 	bl	_objc_alloc
 	mov	x26, x0
-Lloh174:
-	adrp	x8, _NSFontAttributeName@GOTPAGE
-Lloh175:
-	ldr	x8, [x8, _NSFontAttributeName@GOTPAGEOFF]
 Lloh176:
+	adrp	x8, _NSFontAttributeName@GOTPAGE
+Lloh177:
+	ldr	x8, [x8, _NSFontAttributeName@GOTPAGEOFF]
+Lloh178:
 	ldr	x20, [x8]
 	stp	x20, x23, [sp, #24]
-Lloh177:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.96@PAGE
-Lloh178:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.96@PAGEOFF]
 Lloh179:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.98@PAGE
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.96@PAGE
 Lloh180:
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.96@PAGEOFF]
+Lloh181:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.98@PAGE
+Lloh182:
 	ldr	x23, [x8, _OBJC_SELECTOR_REFERENCES_.98@PAGEOFF]
 	add	x2, sp, #32
 	add	x3, sp, #24
@@ -1446,9 +1454,9 @@ Lloh180:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x27, x0
-Lloh181:
+Lloh183:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.100@PAGE
-Lloh182:
+Lloh184:
 	ldr	x25, [x8, _OBJC_SELECTOR_REFERENCES_.100@PAGEOFF]
 	mov	x0, x26
 	mov	x1, x25
@@ -1458,9 +1466,9 @@ Lloh182:
 	mov	x26, x0
 	mov	x0, x24
 	bl	_objc_release
-Lloh183:
+Lloh185:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.102@PAGE
-Lloh184:
+Lloh186:
 	ldr	x24, [x8, _OBJC_SELECTOR_REFERENCES_.102@PAGEOFF]
 	mov	x0, x21
 	mov	x1, x24
@@ -1472,13 +1480,13 @@ Lloh184:
 	bl	_objc_release
 	ldr	x0, [x28, _OBJC_CLASSLIST_REFERENCES_$_.95@PAGEOFF]
 	bl	_objc_alloc
-Lloh185:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.104@PAGE
-Lloh186:
-	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.104@PAGEOFF]
 Lloh187:
-	adrp	x2, l__unnamed_cfstring_.21@PAGE
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.104@PAGE
 Lloh188:
+	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.104@PAGEOFF]
+Lloh189:
+	adrp	x2, l__unnamed_cfstring_.21@PAGE
+Lloh190:
 	add	x2, x2, l__unnamed_cfstring_.21@PAGEOFF
 	bl	_objc_msgSend
 	mov	x26, x0
@@ -1492,9 +1500,9 @@ Lloh188:
 	bl	_objc_alloc
 	mov	x26, x0
 	stp	x20, x22, [sp, #8]
-Lloh189:
+Lloh191:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.96@PAGE
-Lloh190:
+Lloh192:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.96@PAGEOFF]
 	add	x2, sp, #16
 	add	x3, sp, #8
@@ -1525,11 +1533,11 @@ Lloh190:
 	ldr	x0, [sp]                        ; 8-byte Folded Reload
 	bl	_objc_release
 	ldr	x8, [sp, #40]
-Lloh191:
-	adrp	x9, ___stack_chk_guard@GOTPAGE
-Lloh192:
-	ldr	x9, [x9, ___stack_chk_guard@GOTPAGEOFF]
 Lloh193:
+	adrp	x9, ___stack_chk_guard@GOTPAGE
+Lloh194:
+	ldr	x9, [x9, ___stack_chk_guard@GOTPAGEOFF]
+Lloh195:
 	ldr	x9, [x9]
 	cmp	x9, x8
 	b.ne	LBB13_2
@@ -1547,26 +1555,26 @@ Lloh193:
 	b	_objc_autoreleaseReturnValue
 LBB13_2:
 	bl	___stack_chk_fail
-	.loh AdrpLdrGotLdr	Lloh191, Lloh192, Lloh193
-	.loh AdrpLdr	Lloh189, Lloh190
-	.loh AdrpAdd	Lloh187, Lloh188
+	.loh AdrpLdrGotLdr	Lloh193, Lloh194, Lloh195
+	.loh AdrpLdr	Lloh191, Lloh192
+	.loh AdrpAdd	Lloh189, Lloh190
+	.loh AdrpLdr	Lloh187, Lloh188
 	.loh AdrpLdr	Lloh185, Lloh186
 	.loh AdrpLdr	Lloh183, Lloh184
 	.loh AdrpLdr	Lloh181, Lloh182
+	.loh AdrpAdrp	Lloh179, Lloh181
 	.loh AdrpLdr	Lloh179, Lloh180
-	.loh AdrpAdrp	Lloh177, Lloh179
-	.loh AdrpLdr	Lloh177, Lloh178
-	.loh AdrpLdrGotLdr	Lloh174, Lloh175, Lloh176
-	.loh AdrpLdr	Lloh172, Lloh173
-	.loh AdrpLdrGotLdr	Lloh169, Lloh170, Lloh171
-	.loh AdrpAdrp	Lloh167, Lloh169
+	.loh AdrpLdrGotLdr	Lloh176, Lloh177, Lloh178
+	.loh AdrpLdr	Lloh174, Lloh175
+	.loh AdrpLdrGotLdr	Lloh171, Lloh172, Lloh173
+	.loh AdrpAdrp	Lloh169, Lloh171
+	.loh AdrpLdr	Lloh169, Lloh170
 	.loh AdrpLdr	Lloh167, Lloh168
+	.loh AdrpAdrp	Lloh165, Lloh167
 	.loh AdrpLdr	Lloh165, Lloh166
 	.loh AdrpAdrp	Lloh163, Lloh165
 	.loh AdrpLdr	Lloh163, Lloh164
-	.loh AdrpAdrp	Lloh161, Lloh163
-	.loh AdrpLdr	Lloh161, Lloh162
-	.loh AdrpLdrGotLdr	Lloh158, Lloh159, Lloh160
+	.loh AdrpLdrGotLdr	Lloh160, Lloh161, Lloh162
 	.cfi_endproc
                                         ; -- End function
 	.p2align	2                               ; -- Begin function normalizeDateFormat
@@ -1597,9 +1605,9 @@ _normalizeDateFormat:                   ; @normalizeDateFormat
 	.cfi_offset w28, -96
 	mov	x19, x0
 	bl	_objc_retain
-Lloh194:
+Lloh196:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.25@PAGE
-Lloh195:
+Lloh197:
 	ldr	x20, [x8, _OBJC_SELECTOR_REFERENCES_.25@PAGEOFF]
 	mov	x1, x20
 	bl	_objc_msgSend
@@ -1609,13 +1617,13 @@ Lloh195:
 	mov	x1, x20
 	bl	_objc_msgSend
 	mov	x21, x0
-Lloh196:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.57@PAGE
-Lloh197:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.57@PAGEOFF]
 Lloh198:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.59@PAGE
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.57@PAGE
 Lloh199:
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.57@PAGEOFF]
+Lloh200:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.59@PAGE
+Lloh201:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.59@PAGEOFF]
 	add	x2, x21, #8
 	bl	_objc_msgSend
@@ -1626,27 +1634,27 @@ Lloh199:
 ; %bb.2:
 	mov	w28, #0                         ; =0x0
 	mov	x25, #0                         ; =0x0
-Lloh200:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.61@PAGE
-Lloh201:
-	ldr	x23, [x8, _OBJC_SELECTOR_REFERENCES_.61@PAGEOFF]
 Lloh202:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.78@PAGE
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.61@PAGE
 Lloh203:
+	ldr	x23, [x8, _OBJC_SELECTOR_REFERENCES_.61@PAGEOFF]
+Lloh204:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.78@PAGE
+Lloh205:
 	ldr	x8, [x8, _OBJC_SELECTOR_REFERENCES_.78@PAGEOFF]
 	stp	x8, x20, [sp, #16]              ; 16-byte Folded Spill
-Lloh204:
+Lloh206:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.70@PAGE
-Lloh205:
+Lloh207:
 	ldr	x8, [x8, _OBJC_SELECTOR_REFERENCES_.70@PAGEOFF]
 	str	x8, [sp, #8]                    ; 8-byte Folded Spill
-Lloh206:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.65@PAGE
-Lloh207:
-	ldr	x26, [x8, _OBJC_SELECTOR_REFERENCES_.65@PAGEOFF]
 Lloh208:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.63@PAGE
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.65@PAGE
 Lloh209:
+	ldr	x26, [x8, _OBJC_SELECTOR_REFERENCES_.65@PAGEOFF]
+Lloh210:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.63@PAGE
+Lloh211:
 	ldr	x8, [x8, _OBJC_SELECTOR_REFERENCES_.63@PAGEOFF]
 	stp	x8, xzr, [sp, #32]              ; 16-byte Folded Spill
 LBB14_3:                                ; =>This Loop Header: Depth=1
@@ -1689,9 +1697,9 @@ LBB14_3:                                ; =>This Loop Header: Depth=1
 ; %bb.7:                                ;   in Loop: Header=BB14_3 Depth=1
 	mov	x0, x22
 	mov	x1, x26
-Lloh210:
+Lloh212:
 	adrp	x2, l__unnamed_cfstring_.68@PAGE
-Lloh211:
+Lloh213:
 	add	x2, x2, l__unnamed_cfstring_.68@PAGEOFF
 	bl	_objc_msgSend
 	mov	w28, #1                         ; =0x1
@@ -1739,15 +1747,15 @@ LBB14_8:                                ;   in Loop: Header=BB14_3 Depth=1
 	bl	_objc_msgSend
 	mov	x0, x22
 	mov	x1, x26
-Lloh212:
+Lloh214:
 	adrp	x2, l__unnamed_cfstring_.73@PAGE
-Lloh213:
+Lloh215:
 	add	x2, x2, l__unnamed_cfstring_.73@PAGEOFF
 	b	LBB14_49
 LBB14_16:                               ;   in Loop: Header=BB14_3 Depth=1
-Lloh214:
+Lloh216:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.57@PAGE
-Lloh215:
+Lloh217:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.57@PAGEOFF]
 	ldr	x1, [sp, #16]                   ; 8-byte Folded Reload
 	bl	_objc_msgSend
@@ -1758,13 +1766,13 @@ Lloh215:
 	cmp	x27, x21
 	b.hs	LBB14_32
 ; %bb.17:                               ;   in Loop: Header=BB14_3 Depth=1
-Lloh216:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.65@PAGE
-Lloh217:
-	ldr	x25, [x8, _OBJC_SELECTOR_REFERENCES_.65@PAGEOFF]
 Lloh218:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.63@PAGE
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.65@PAGE
 Lloh219:
+	ldr	x25, [x8, _OBJC_SELECTOR_REFERENCES_.65@PAGEOFF]
+Lloh220:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.63@PAGE
+Lloh221:
 	ldr	x28, [x8, _OBJC_SELECTOR_REFERENCES_.63@PAGEOFF]
 LBB14_18:                               ;   Parent Loop BB14_3 Depth=1
                                         ; =>  This Inner Loop Header: Depth=2
@@ -1819,9 +1827,9 @@ LBB14_25:                               ;   in Loop: Header=BB14_18 Depth=2
 ; %bb.26:                               ;   in Loop: Header=BB14_18 Depth=2
 	mov	x0, x24
 	mov	x1, x25
-Lloh220:
+Lloh222:
 	adrp	x2, l__unnamed_cfstring_.76@PAGE
-Lloh221:
+Lloh223:
 	add	x2, x2, l__unnamed_cfstring_.76@PAGEOFF
 	bl	_objc_msgSend
 	b	LBB14_30
@@ -1881,9 +1889,9 @@ LBB14_32:                               ;   in Loop: Header=BB14_3 Depth=1
 	ldr	x1, [sp, #8]                    ; 8-byte Folded Reload
 	mov	w3, #1                          ; =0x1
 	bl	_objc_msgSend
-Lloh222:
+Lloh224:
 	adrp	x20, l__unnamed_cfstring_.68@PAGE
-Lloh223:
+Lloh225:
 	add	x20, x20, l__unnamed_cfstring_.68@PAGEOFF
 	b	LBB14_38
 LBB14_36:                               ;   in Loop: Header=BB14_3 Depth=1
@@ -1894,9 +1902,9 @@ LBB14_36:                               ;   in Loop: Header=BB14_3 Depth=1
 LBB14_37:                               ;   in Loop: Header=BB14_3 Depth=1
 	mov	x0, x22
 	mov	x1, x26
-Lloh224:
+Lloh226:
 	adrp	x20, l__unnamed_cfstring_.68@PAGE
-Lloh225:
+Lloh227:
 	add	x20, x20, l__unnamed_cfstring_.68@PAGEOFF
 	mov	x2, x20
 	bl	_objc_msgSend
@@ -1964,9 +1972,9 @@ LBB14_42:                               ;   in Loop: Header=BB14_3 Depth=1
 LBB14_45:                               ;   in Loop: Header=BB14_3 Depth=1
 	mov	x0, x22
 	mov	x1, x26
-Lloh226:
+Lloh228:
 	adrp	x2, l__unnamed_cfstring_.68@PAGE
-Lloh227:
+Lloh229:
 	add	x2, x2, l__unnamed_cfstring_.68@PAGEOFF
 	bl	_objc_msgSend
 	str	xzr, [sp, #40]                  ; 8-byte Folded Spill
@@ -1981,9 +1989,9 @@ LBB14_47:                               ;   in Loop: Header=BB14_3 Depth=1
 LBB14_48:                               ;   in Loop: Header=BB14_3 Depth=1
 	mov	x0, x22
 	mov	x1, x26
-Lloh228:
+Lloh230:
 	adrp	x2, l__unnamed_cfstring_.76@PAGE
-Lloh229:
+Lloh231:
 	add	x2, x2, l__unnamed_cfstring_.76@PAGEOFF
 LBB14_49:                               ;   in Loop: Header=BB14_3 Depth=1
 	bl	_objc_msgSend
@@ -2005,28 +2013,28 @@ LBB14_51:
 	add	sp, sp, #144
 	autibsp
 	b	_objc_autoreleaseReturnValue
-	.loh AdrpLdr	Lloh194, Lloh195
-	.loh AdrpLdr	Lloh198, Lloh199
-	.loh AdrpAdrp	Lloh196, Lloh198
 	.loh AdrpLdr	Lloh196, Lloh197
+	.loh AdrpLdr	Lloh200, Lloh201
+	.loh AdrpAdrp	Lloh198, Lloh200
+	.loh AdrpLdr	Lloh198, Lloh199
+	.loh AdrpLdr	Lloh210, Lloh211
+	.loh AdrpAdrp	Lloh208, Lloh210
 	.loh AdrpLdr	Lloh208, Lloh209
-	.loh AdrpAdrp	Lloh206, Lloh208
 	.loh AdrpLdr	Lloh206, Lloh207
 	.loh AdrpLdr	Lloh204, Lloh205
+	.loh AdrpAdrp	Lloh202, Lloh204
 	.loh AdrpLdr	Lloh202, Lloh203
-	.loh AdrpAdrp	Lloh200, Lloh202
-	.loh AdrpLdr	Lloh200, Lloh201
-	.loh AdrpAdd	Lloh210, Lloh211
 	.loh AdrpAdd	Lloh212, Lloh213
-	.loh AdrpLdr	Lloh214, Lloh215
-	.loh AdrpLdr	Lloh218, Lloh219
-	.loh AdrpAdrp	Lloh216, Lloh218
+	.loh AdrpAdd	Lloh214, Lloh215
 	.loh AdrpLdr	Lloh216, Lloh217
-	.loh AdrpAdd	Lloh220, Lloh221
+	.loh AdrpLdr	Lloh220, Lloh221
+	.loh AdrpAdrp	Lloh218, Lloh220
+	.loh AdrpLdr	Lloh218, Lloh219
 	.loh AdrpAdd	Lloh222, Lloh223
 	.loh AdrpAdd	Lloh224, Lloh225
 	.loh AdrpAdd	Lloh226, Lloh227
 	.loh AdrpAdd	Lloh228, Lloh229
+	.loh AdrpAdd	Lloh230, Lloh231
 	.cfi_endproc
                                         ; -- End function
 	.p2align	2                               ; -- Begin function __startRefreshTimer_block_invoke
@@ -2040,17 +2048,17 @@ ___startRefreshTimer_block_invoke:      ; @__startRefreshTimer_block_invoke
 _isClockString.cold.1:                  ; @isClockString.cold.1
 	.cfi_startproc
 ; %bb.0:
-Lloh230:
-	adrp	x0, _isClockString.onceToken@PAGE
-Lloh231:
-	add	x0, x0, _isClockString.onceToken@PAGEOFF
 Lloh232:
-	adrp	x1, ___block_literal_global.27@PAGE
+	adrp	x0, _isClockString.onceToken@PAGE
 Lloh233:
+	add	x0, x0, _isClockString.onceToken@PAGEOFF
+Lloh234:
+	adrp	x1, ___block_literal_global.27@PAGE
+Lloh235:
 	add	x1, x1, ___block_literal_global.27@PAGEOFF
 	b	_dispatch_once
+	.loh AdrpAdd	Lloh234, Lloh235
 	.loh AdrpAdd	Lloh232, Lloh233
-	.loh AdrpAdd	Lloh230, Lloh231
 	.cfi_endproc
                                         ; -- End function
 	.section	__TEXT,__cstring,cstring_literals
@@ -2650,7 +2658,7 @@ _OBJC_SELECTOR_REFERENCES_.116:
 
 	.section	__TEXT,__objc_methname,cstring_literals
 l_OBJC_METH_VAR_NAME_.117:              ; @OBJC_METH_VAR_NAME_.117
-	.asciz	"countByEnumeratingWithState:objects:count:"
+	.asciz	"allObjects"
 
 	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
 	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.118
@@ -2659,12 +2667,21 @@ _OBJC_SELECTOR_REFERENCES_.118:
 
 	.section	__TEXT,__objc_methname,cstring_literals
 l_OBJC_METH_VAR_NAME_.119:              ; @OBJC_METH_VAR_NAME_.119
-	.asciz	"superview"
+	.asciz	"countByEnumeratingWithState:objects:count:"
 
 	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
 	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.120
 _OBJC_SELECTOR_REFERENCES_.120:
 	.quad	l_OBJC_METH_VAR_NAME_.119
+
+	.section	__TEXT,__objc_methname,cstring_literals
+l_OBJC_METH_VAR_NAME_.121:              ; @OBJC_METH_VAR_NAME_.121
+	.asciz	"superview"
+
+	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
+	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.122
+_OBJC_SELECTOR_REFERENCES_.122:
+	.quad	l_OBJC_METH_VAR_NAME_.121
 
 	.section	__DATA,__rl_ctors,regular,no_dead_strip
 	.p2align	3, 0x0
