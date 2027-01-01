@@ -8,7 +8,7 @@
 #define SECOND_LINE_DEFAULT_DATE_SIZE 8.0
 
 static NSString *const kDefaultTimeFormat = @"HH:mm";
-static NSString *const kDefaultDateFormat = @"E dd/MM/yyyy";
+static NSString *const kDefaultDateFormat = @"E dd/MM · {am}";
 
 typedef struct {
     CGFloat timeFontSize;
@@ -182,11 +182,17 @@ static void ensureFormatters(void) {
 
 static void formatStatusLines(NSString *__autoreleasing *outTime, NSString *__autoreleasing *outDate) {
     loadSettings();
-    ensureFormatters();
-
     NSDate *now = [NSDate date];
+#ifdef RL_TWEAK_H
+    NSString *rawTime = rl_pref_string("2nd", "timeFormat");
+    NSString *rawDate = rl_pref_string("2nd", "dateFormat");
+    *outTime = prefs_nicebar_render_line(rawTime.length ? rawTime : kDefaultTimeFormat, now, YES) ?: @"";
+    *outDate = prefs_nicebar_render_line(rawDate.length ? rawDate : kDefaultDateFormat, now, YES) ?: @"";
+#else
+    ensureFormatters();
     *outTime = [sTimeFormatter stringFromDate:now] ?: @"";
     *outDate = [sDateFormatter stringFromDate:now] ?: @"";
+#endif
 }
 
 static NSAttributedString *attributedStringForLines(NSString *timeLine, NSString *dateLine) {

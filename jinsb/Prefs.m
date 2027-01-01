@@ -10,6 +10,7 @@
 #include <ifaddrs.h>
 #include <mach/mach.h>
 #include <mach/mach_host.h>
+#include <math.h>
 #include <net/if.h>
 #include <string.h>
 // The folders in Documents/Themes, read when the settings are first asked for. The folder is made here, so that it shows
@@ -41,14 +42,14 @@ static NSDictionary<NSString *, NSArray<NSDictionary *> *> *Schema(void) {
     dispatch_once(&once, ^{ schema = @{
         @"2nd": @[
             TX(@"timeFormat", @"Time format", @"HH:mm"),
-            TX(@"dateFormat", @"Date format", @"E dd/MM/yyyy"),
+            TX(@"dateFormat", @"Date format", @"E dd/MM · {am}"),
             SL(@"timeSize", @"Time size", 15, 8, 24, 0.5),
             SL(@"dateSize", @"Date size", 8, 5, 16, 0.5),
             CH(@"timeWeight", @"Time weight", @"Semibold", @"Regular", @"Medium", @"Semibold", @"Bold"),
-            NOTE(@"Formats use Unicode date patterns (HH:mm, h:mm a, E dd/MM/yyyy, EEEE d MMM). Wrap custom text in quotes, e.g. HH:mm \"VN\" or \"Hi\" E dd/MM."),
+            NOTE(@"Hỗ trợ ngày giờ tiếng Việt (E=T2..CN, EEE=Th 2..CN, EEEE=Thứ Hai..Chủ Nhật, MMM=Th1..Th12, MMMM=Tháng 1..12, a=SA/CH) và Lịch Âm VN: {am} (24/11), {amfull} (24/11 ÂL), {ammung} (Mùng 1..10), {amngay}, {amthang}, {amnam} (Bính Ngọ), {buoi} (Sáng/Trưa/Chiều/Tối). Chữ cố định đặt trong \"...\".")
         ],
         @"NiceBar": @[
-            CD(@"code", @"Format code", @"(text=HH:mm,size=15,bold=1)/n(text=E dd/MM,size=8.5)(text=\" · \",size=8.5)(text={bat}{chg},size=8.5,color=#34C759,bold=1)"),
+            CD(@"code", @"Format code", @"(text=HH:mm,size=15,bold=1)/n(text=E dd/MM · {am},size=8.5)(text=\" \",size=7)(text={bat}{chg},size=8.5,color=#34C759,bold=1)"),
             CH(@"position", @"Position", @"Clock", @"Clock", @"Top Left", @"Top Center", @"Top Right"),
             SL(@"offsetX", @"Horizontal offset (X)", 0, -150, 150, 1),
             SL(@"offsetY", @"Vertical offset (Y)", 0, -20, 80, 0.5),
@@ -57,7 +58,8 @@ static NSDictionary<NSString *, NSArray<NSDictionary *> *> *Schema(void) {
             TX(@"defaultColor", @"Default color", @"auto"),
             SL(@"lineSpacing", @"Line spacing", 0, -3, 6, 0.5),
             CH(@"align", @"Alignment", @"Center", @"Left", @"Center", @"Right"),
-            NOTE(@"Clock replaces the status bar clock (turn off 2nd). Top Left / Top Center / Top Right places a floating bar that can coexist with 2nd.\nNiceBarX syntax: (text=HH:mm,size=15,color=#F6941D,bold=1)/n(text=E dd/MM,size=9,italic=1,bgcolor=#33000000,y=1). Params: text/raw, size, color, bgcolor/bg, bold, weight, italic, alpha, y/offset, kern. Line break: /n or \\n. Tokens: {bat} {batnum} {chg} {ram} {mem} {net} {up} {down} {temp}."),
+            CH(@"lang", @"Language", @"Vietnamese", @"Vietnamese", @"English"),
+            NOTE(@"=== CÚ PHÁP ===\n(text=...,size=...,color=...,bgcolor=...,bold=1,italic=1,weight=...,y=...,alpha=...,kern=...)\n/n hoặc \\n: xuống dòng | \"...\": chữ cố định | bỏ trống color= để tự động đen/trắng theo nền iOS.\n=== MÃ NGÀY GIỜ (TIẾNG VIỆT) ===\nHH/H/hh/h (giờ), mm/m (phút), ss/s (giây), a (SA/CH), {buoi} (Đêm/Sáng/Trưa/Chiều/Tối)\nE (T2..CN), EEE (Th 2..CN), EEEE (Thứ Hai..Chủ Nhật), dd/MM/MMM/MMMM/yy/yyyy\n=== LỊCH ÂM VIỆT NAM (UTC+7) ===\n{am} / {lunar}: 24/11 | {amfull}: 24/11 ÂL | {ammung}: Mùng 1..10 | {amngay}: 24 | {amthang}: 11 | {amnam} / {canchi}: Bính Ngọ\n=== BIẾN HỆ THỐNG ===\n{bat} (85%), {batnum} (85), {chg} (⚡), {ram}/{mem}, {net}/{up}/{down}, {temp} (Mát/Ấm/Nóng/Rất nóng).\nLưu ý: Tắt 2nd khi dùng chế độ Clock."),
         ],
         @"NetHUD": @[
             CH(@"form", @"Layout", @"Automatic", @"Automatic", @"Beside the bell", @"One line at the top"),
@@ -384,8 +386,165 @@ static NSString *nb_free_ram(void) {
     return [NSString stringWithFormat:@"%.0fM", mb];
 }
 
-static NSString *nb_resolve_token(NSString *name) {
+// ---- Vietnamese Lunar Calendar (Ho Ngoc Duc algorithm, UTC+7) ----
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+
+static int64_t nb_jd_from_date(int dd, int mm, int yy) {
+    int a = (14 - mm) / 12;
+    int y = yy + 4800 - a;
+    int m = mm + 12 * a - 3;
+    int64_t jd = dd + (153 * m + 2) / 5 + 365 * (int64_t)y + y / 4 - y / 100 + y / 400 - 32045;
+    if (jd < 2299161) {
+        jd = dd + (153 * m + 2) / 5 + 365 * (int64_t)y + y / 4 - 32083;
+    }
+    return jd;
+}
+
+static int64_t nb_new_moon_day(int k, double tz) {
+    double T = k / 1236.85;
+    double T2 = T * T;
+    double T3 = T2 * T;
+    double dr = M_PI / 180.0;
+    double Jd1 = 2415020.75933 + 29.53058868 * k + 0.0001178 * T2 - 0.000000155 * T3;
+    Jd1 += 0.00033 * sin((166.56 + 132.87 * T - 0.009173 * T2) * dr);
+    double M = 359.2242 + 29.10535608 * k - 0.0000333 * T2 - 0.00000347 * T3;
+    double Mpr = 306.0253 + 385.81691806 * k + 0.0107306 * T2 + 0.00001236 * T3;
+    double F = 21.2964 + 390.67050646 * k - 0.0016528 * T2 - 0.00000239 * T3;
+    double C1 = (0.1734 - 0.000393 * T) * sin(M * dr) + 0.0021 * sin(2 * dr * M);
+    C1 = C1 - 0.4068 * sin(Mpr * dr) + 0.0161 * sin(dr * 2 * Mpr);
+    C1 = C1 - 0.0004 * sin(dr * 3 * Mpr);
+    C1 = C1 + 0.0104 * sin(dr * 2 * F) - 0.0051 * sin(dr * (M + Mpr));
+    C1 = C1 - 0.0074 * sin(dr * (M - Mpr)) + 0.0004 * sin(dr * (2 * F + M));
+    C1 = C1 - 0.0004 * sin(dr * (2 * F - M)) - 0.0006 * sin(dr * (2 * F + Mpr));
+    C1 = C1 + 0.0010 * sin(dr * (2 * F - Mpr)) + 0.0005 * sin(dr * (2 * Mpr + M));
+    double deltat = (T < -11.0)
+        ? (0.001 + 0.000839 * T + 0.0002261 * T2 - 0.00000845 * T3 - 0.000000081 * T * T3)
+        : (-0.000278 + 0.000265 * T + 0.000262 * T2);
+    double JdNew = Jd1 + C1 - deltat;
+    return (int64_t)floor(JdNew + 0.5 + tz / 24.0);
+}
+
+static int nb_sun_longitude(int64_t jdn, double tz) {
+    double T = (jdn - 2451545.5 - tz / 24.0) / 36525.0;
+    double T2 = T * T;
+    double dr = M_PI / 180.0;
+    double M = 357.52910 + 35999.05030 * T - 0.0001559 * T2 - 0.00000048 * T * T2;
+    double L0 = 280.46645 + 36000.76983 * T + 0.0003032 * T2;
+    double DL = (1.914600 - 0.004817 * T - 0.000014 * T2) * sin(dr * M);
+    DL += (0.019993 - 0.000101 * T) * sin(dr * 2 * M) + 0.000290 * sin(dr * 3 * M);
+    double L = (L0 + DL) * dr;
+    L -= M_PI * 2.0 * floor(L / (M_PI * 2.0));
+    return (int)floor(L / M_PI * 6.0);
+}
+
+static int64_t nb_lunar_month11(int yy, double tz) {
+    int64_t off = nb_jd_from_date(31, 12, yy) - 2415021;
+    int k = (int)floor((double)off / 29.530588853);
+    int64_t nm = nb_new_moon_day(k, tz);
+    if (nb_sun_longitude(nm, tz) >= 9) nm = nb_new_moon_day(k - 1, tz);
+    return nm;
+}
+
+static int nb_leap_month_offset(int64_t a11, double tz) {
+    int k = (int)floor((a11 - 2415021.076998695) / 29.530588853 + 0.5);
+    int last = 0, i = 1;
+    int arc = nb_sun_longitude(nb_new_moon_day(k + i, tz), tz);
+    do {
+        last = arc;
+        i++;
+        arc = nb_sun_longitude(nb_new_moon_day(k + i, tz), tz);
+    } while (arc != last && i < 14);
+    return i - 1;
+}
+
+static void nb_solar_to_lunar(int dd, int mm, int yy, int *lDay, int *lMonth, int *lYear, int *lLeap) {
+    const double tz = 7.0;
+    int64_t dayNumber = nb_jd_from_date(dd, mm, yy);
+    int k = (int)floor((dayNumber - 2415021.076998695) / 29.530588853);
+    int64_t monthStart = nb_new_moon_day(k + 1, tz);
+    if (monthStart > dayNumber) monthStart = nb_new_moon_day(k, tz);
+    int64_t a11 = nb_lunar_month11(yy, tz);
+    int64_t b11 = a11;
+    int lunarYear;
+    if (a11 >= monthStart) {
+        lunarYear = yy;
+        a11 = nb_lunar_month11(yy - 1, tz);
+    } else {
+        lunarYear = yy + 1;
+        b11 = nb_lunar_month11(yy + 1, tz);
+    }
+    int lunarDay = (int)(dayNumber - monthStart + 1);
+    int diff = (int)floor((double)(monthStart - a11) / 29.0);
+    int lunarLeap = 0;
+    int lunarMonth = diff + 11;
+    if (b11 - a11 > 365) {
+        int leapOff = nb_leap_month_offset(a11, tz);
+        if (diff >= leapOff) {
+            lunarMonth = diff + 10;
+            if (diff == leapOff) lunarLeap = 1;
+        }
+    }
+    if (lunarMonth > 12) lunarMonth -= 12;
+    if (lunarMonth >= 11 && diff < 4) lunarYear -= 1;
+    if (lDay) *lDay = lunarDay;
+    if (lMonth) *lMonth = lunarMonth;
+    if (lYear) *lYear = lunarYear;
+    if (lLeap) *lLeap = lunarLeap;
+}
+
+static BOOL nb_is_english(void) {
+    NSString *lang = [prefs_get(@"NiceBar", @"lang") description].lowercaseString;
+    return [lang isEqualToString:@"english"] || [lang isEqualToString:@"en"];
+}
+
+static NSString *nb_period_of_day(int hour24, BOOL isEn) {
+    if (isEn) {
+        if (hour24 < 5) return @"Night";
+        if (hour24 < 11) return @"Morning";
+        if (hour24 < 14) return @"Noon";
+        if (hour24 < 18) return @"Afternoon";
+        return @"Evening";
+    }
+    if (hour24 < 5) return @"Đêm";
+    if (hour24 < 11) return @"Sáng";
+    if (hour24 < 14) return @"Trưa";
+    if (hour24 < 18) return @"Chiều";
+    return @"Tối";
+}
+
+static NSString *nb_resolve_token(NSString *name, NSDate *ts, BOOL isEn) {
+    static NSString *const kCan[10] = { @"Giáp", @"Ất", @"Bính", @"Đinh", @"Mậu", @"Kỷ", @"Canh", @"Tân", @"Nhâm", @"Quý" };
+    static NSString *const kChi[12] = { @"Tý", @"Sửu", @"Dần", @"Mão", @"Thìn", @"Tỵ", @"Ngọ", @"Mùi", @"Thân", @"Dậu", @"Tuất", @"Hợi" };
     NSString *k = [name lowercaseString];
+
+    if ([k isEqualToString:@"buoi"]) {
+        NSCalendar *cal = [NSCalendar calendarWithIdentifier:NSCalendarIdentifierGregorian];
+        NSInteger hour = [cal component:NSCalendarUnitHour fromDate:ts ?: [NSDate date]];
+        return nb_period_of_day((int)hour, isEn);
+    }
+
+    if ([k isEqualToString:@"am"] || [k isEqualToString:@"lunar"] || [k isEqualToString:@"amfull"] ||
+        [k isEqualToString:@"amngay"] || [k isEqualToString:@"ld"] || [k isEqualToString:@"ammung"] ||
+        [k isEqualToString:@"amthang"] || [k isEqualToString:@"lm"] ||
+        [k isEqualToString:@"amnam"] || [k isEqualToString:@"canchi"]) {
+        NSCalendar *cal = [NSCalendar calendarWithIdentifier:NSCalendarIdentifierGregorian];
+        NSDateComponents *dc = [cal components:(NSCalendarUnitDay | NSCalendarUnitMonth | NSCalendarUnitYear)
+                                      fromDate:ts ?: [NSDate date]];
+        int ld = 1, lm = 1, ly = (int)dc.year, ll = 0;
+        nb_solar_to_lunar((int)dc.day, (int)dc.month, (int)dc.year, &ld, &lm, &ly, &ll);
+        NSString *mStr = ll ? [NSString stringWithFormat:@"%dN", lm] : [NSString stringWithFormat:@"%d", lm];
+        if ([k isEqualToString:@"am"] || [k isEqualToString:@"lunar"]) return [NSString stringWithFormat:@"%d/%@", ld, mStr];
+        if ([k isEqualToString:@"amfull"]) return [NSString stringWithFormat:@"%d/%@ ÂL", ld, mStr];
+        if ([k isEqualToString:@"amngay"] || [k isEqualToString:@"ld"]) return [NSString stringWithFormat:@"%d", ld];
+        if ([k isEqualToString:@"ammung"]) return ld <= 10 ? [NSString stringWithFormat:@"Mùng %d", ld] : [NSString stringWithFormat:@"%d", ld];
+        if ([k isEqualToString:@"amthang"] || [k isEqualToString:@"lm"]) return mStr;
+        int canIdx = ((ly + 6) % 10 + 10) % 10;
+        int chiIdx = ((ly + 8) % 12 + 12) % 12;
+        return [NSString stringWithFormat:@"%@ %@", kCan[canIdx], kChi[chiIdx]];
+    }
+
     if ([k isEqualToString:@"bat"] || [k isEqualToString:@"batnum"] || [k isEqualToString:@"chg"]) {
         UIDevice *dev = UIDevice.currentDevice;
         if (!dev.isBatteryMonitoringEnabled) dev.batteryMonitoringEnabled = YES;
@@ -407,10 +566,10 @@ static NSString *nb_resolve_token(NSString *name) {
     }
     if ([k isEqualToString:@"temp"] || [k isEqualToString:@"thermal"]) {
         switch (NSProcessInfo.processInfo.thermalState) {
-            case NSProcessInfoThermalStateFair:     return @"Fair";
-            case NSProcessInfoThermalStateSerious:  return @"Warm";
-            case NSProcessInfoThermalStateCritical: return @"Hot";
-            default:                                return @"Cool";
+            case NSProcessInfoThermalStateFair:     return isEn ? @"Fair" : @"Ấm";
+            case NSProcessInfoThermalStateSerious:  return isEn ? @"Warm" : @"Nóng";
+            case NSProcessInfoThermalStateCritical: return isEn ? @"Hot"  : @"Rất nóng";
+            default:                                return isEn ? @"Cool" : @"Mát";
         }
     }
     return nil;
@@ -509,7 +668,7 @@ static NSArray<NSString *> *nb_compile_lines(NSString *raw) {
             NSRange close = [raw rangeOfString:@"}" options:0 range:NSMakeRange(i + 1, len - (i + 1))];
             if (close.location != NSNotFound && close.location - i <= 16) {
                 NSString *name = [raw substringWithRange:NSMakeRange(i + 1, close.location - (i + 1))];
-                NSString *val = nb_resolve_token(name);
+                NSString *val = nb_resolve_token(name, [NSDate date], nb_is_english());
                 if (val != nil) {
                     append_quoted_literal(out, nb_escape_uts35_literal(val), &lastClosedLiteral);
                     i = close.location;
@@ -562,7 +721,7 @@ static NSArray<NSString *> *nb_compile_lines(NSString *raw) {
                     NSRange close = [raw rangeOfString:@"}" options:0 range:NSMakeRange(i + 1, len - (i + 1))];
                     if (close.location != NSNotFound && close.location - i <= 16) {
                         NSString *name = [raw substringWithRange:NSMakeRange(i + 1, close.location - (i + 1))];
-                        NSString *val = nb_resolve_token(name);
+                        NSString *val = nb_resolve_token(name, [NSDate date], nb_is_english());
                         if (val != nil) {
                             [literal appendString:nb_escape_uts35_literal(val)];
                             i = close.location + 1;
@@ -588,44 +747,143 @@ static NSArray<NSString *> *nb_compile_lines(NSString *raw) {
     return lines;
 }
 
+static NSString *nb_format_date_token(NSString *tok, NSDateComponents *dc, BOOL isEn) {
+    static NSString *const kEnWShort[7] = { @"Sun", @"Mon", @"Tue", @"Wed", @"Thu", @"Fri", @"Sat" };
+    static NSString *const kEnWLong[7]  = { @"Sunday", @"Monday", @"Tuesday", @"Wednesday", @"Thursday", @"Friday", @"Saturday" };
+    static NSString *const kEnMShort[12] = { @"Jan", @"Feb", @"Mar", @"Apr", @"May", @"Jun", @"Jul", @"Aug", @"Sep", @"Oct", @"Nov", @"Dec" };
+    static NSString *const kEnMLong[12]  = { @"January", @"February", @"March", @"April", @"May", @"June", @"July", @"August", @"September", @"October", @"November", @"December" };
+    static NSString *const kViWShort[7] = { @"CN", @"T2", @"T3", @"T4", @"T5", @"T6", @"T7" };
+    static NSString *const kViWMed[7]   = { @"CN", @"Th 2", @"Th 3", @"Th 4", @"Th 5", @"Th 6", @"Th 7" };
+    static NSString *const kViWLong[7]  = { @"Chủ Nhật", @"Thứ Hai", @"Thứ Ba", @"Thứ Tư", @"Thứ Năm", @"Thứ Sáu", @"Thứ Bảy" };
+    static NSString *const kViMShort[12] = { @"Th1", @"Th2", @"Th3", @"Th4", @"Th5", @"Th6", @"Th7", @"Th8", @"Th9", @"Th10", @"Th11", @"Th12" };
+    static NSString *const kViMLong[12]  = { @"Tháng 1", @"Tháng 2", @"Tháng 3", @"Tháng 4", @"Tháng 5", @"Tháng 6", @"Tháng 7", @"Tháng 8", @"Tháng 9", @"Tháng 10", @"Tháng 11", @"Tháng 12" };
+
+    int yr = (int)dc.year;
+    int mo = (int)dc.month;        // 1..12
+    int dy = (int)dc.day;          // 1..31
+    int wd = (int)dc.weekday - 1;  // 0=Sun..6=Sat
+    if (wd < 0 || wd > 6) wd = 0;
+    int h24 = (int)dc.hour;
+    int h12 = h24 % 12 ?: 12;
+    int mi = (int)dc.minute;
+    int sc = (int)dc.second;
+
+    if ([tok isEqualToString:@"yyyy"]) return [NSString stringWithFormat:@"%04d", yr];
+    if ([tok isEqualToString:@"yy"])   return [NSString stringWithFormat:@"%02d", yr % 100];
+    if ([tok isEqualToString:@"MMMM"]) return isEn ? kEnMLong[mo - 1] : kViMLong[mo - 1];
+    if ([tok isEqualToString:@"MMM"])  return isEn ? kEnMShort[mo - 1] : kViMShort[mo - 1];
+    if ([tok isEqualToString:@"MM"])   return [NSString stringWithFormat:@"%02d", mo];
+    if ([tok isEqualToString:@"M"])    return [NSString stringWithFormat:@"%d", mo];
+    if ([tok isEqualToString:@"EEEE"]) return isEn ? kEnWLong[wd] : kViWLong[wd];
+    if ([tok isEqualToString:@"EEE"])  return isEn ? kEnWShort[wd] : kViWMed[wd];
+    if ([tok isEqualToString:@"EE"] || [tok isEqualToString:@"E"]) return isEn ? kEnWShort[wd] : kViWShort[wd];
+    if ([tok isEqualToString:@"dd"])   return [NSString stringWithFormat:@"%02d", dy];
+    if ([tok isEqualToString:@"d"])    return [NSString stringWithFormat:@"%d", dy];
+    if ([tok isEqualToString:@"HH"])   return [NSString stringWithFormat:@"%02d", h24];
+    if ([tok isEqualToString:@"H"])    return [NSString stringWithFormat:@"%d", h24];
+    if ([tok isEqualToString:@"hh"])   return [NSString stringWithFormat:@"%02d", h12];
+    if ([tok isEqualToString:@"h"])    return [NSString stringWithFormat:@"%d", h12];
+    if ([tok isEqualToString:@"mm"])   return [NSString stringWithFormat:@"%02d", mi];
+    if ([tok isEqualToString:@"m"])    return [NSString stringWithFormat:@"%d", mi];
+    if ([tok isEqualToString:@"ss"])   return [NSString stringWithFormat:@"%02d", sc];
+    if ([tok isEqualToString:@"s"])    return [NSString stringWithFormat:@"%d", sc];
+    if ([tok isEqualToString:@"a"])    return isEn ? (h24 < 12 ? @"AM" : @"PM") : (h24 < 12 ? @"SA" : @"CH");
+    return tok;
+}
+
+static BOOL nb_is_date_token_char(unichar c) {
+    return c == 'y' || c == 'M' || c == 'E' || c == 'd' || c == 'H' || c == 'h' || c == 'm' || c == 's' || c == 'a';
+}
+
 NSString *prefs_nicebar_render_line(NSString *pattern, NSDate *now, BOOL useAutoupdatingLocale) {
+    (void)useAutoupdatingLocale;
     if (!pattern.length) return @"";
-    NSArray<NSString *> *compiledLines = nb_compile_lines(pattern);
-    if (!compiledLines.count) return @"";
-
-    static NSDateFormatter *fFixed, *fLocal;
-    static NSString *lastFixed, *lastLocal;
-    static NSLock *fmtLock;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        fmtLock = [NSLock new];
-        fFixed = [NSDateFormatter new];
-        fLocal = [NSDateFormatter new];
-        fLocal.locale = [NSLocale autoupdatingCurrentLocale];
-    });
-
     NSDate *ts = now ?: [NSDate date];
-    NSMutableArray<NSString *> *rendered = [NSMutableArray arrayWithCapacity:compiledLines.count];
-    [fmtLock lock];
-    for (NSString *sub in compiledLines) {
-        if (!sub.length) {
-            [rendered addObject:@""];
+    BOOL isEn = nb_is_english();
+    NSCalendar *cal = [NSCalendar calendarWithIdentifier:NSCalendarIdentifierGregorian];
+    NSDateComponents *dc = [cal components:(NSCalendarUnitYear | NSCalendarUnitMonth | NSCalendarUnitDay |
+                                            NSCalendarUnitWeekday | NSCalendarUnitHour | NSCalendarUnitMinute | NSCalendarUnitSecond)
+                                  fromDate:ts];
+
+    NSUInteger len = pattern.length;
+    NSMutableString *out = [NSMutableString stringWithCapacity:len + 16];
+    for (NSUInteger i = 0; i < len; i++) {
+        unichar c = [pattern characterAtIndex:i];
+        if (c == '\n') { [out appendString:@"\n"]; continue; }
+        if (c == '/' && i + 1 < len && [pattern characterAtIndex:i + 1] == 'n') { [out appendString:@"\n"]; i++; continue; }
+        if (c == '\\' && i + 1 < len) {
+            unichar next = [pattern characterAtIndex:i + 1];
+            if (next == 'n') { [out appendString:@"\n"]; i++; continue; }
+            if (next == '/' && i + 2 < len && [pattern characterAtIndex:i + 2] == 'n') { [out appendString:@"/n"]; i += 2; continue; }
+            if (is_double_quote(next) || next == '\\' || next == '\'') {
+                [out appendString:[pattern substringWithRange:NSMakeRange(i + 1, 1)]];
+                i++;
+                continue;
+            }
+        }
+        if (is_double_quote(c)) {
+            i++;
+            while (i < len) {
+                unichar q = [pattern characterAtIndex:i];
+                if (q == '\n') { [out appendString:@"\n"]; i++; continue; }
+                if (q == '/' && i + 1 < len && [pattern characterAtIndex:i + 1] == 'n') { [out appendString:@"\n"]; i += 2; continue; }
+                if (q == '\\' && i + 1 < len) {
+                    unichar next = [pattern characterAtIndex:i + 1];
+                    if (next == 'n') { [out appendString:@"\n"]; i += 2; continue; }
+                    [out appendString:[pattern substringWithRange:NSMakeRange(i + 1, 1)]];
+                    i += 2;
+                    continue;
+                }
+                if (is_double_quote(q)) break;
+                if (q == '{') {
+                    NSRange close = [pattern rangeOfString:@"}" options:0 range:NSMakeRange(i + 1, len - (i + 1))];
+                    if (close.location != NSNotFound && close.location - i <= 16) {
+                        NSString *name = [pattern substringWithRange:NSMakeRange(i + 1, close.location - (i + 1))];
+                        NSString *val = nb_resolve_token(name, ts, isEn);
+                        if (val != nil) { [out appendString:val]; i = close.location + 1; continue; }
+                    }
+                }
+                [out appendString:[pattern substringWithRange:NSMakeRange(i, 1)]];
+                i++;
+            }
             continue;
         }
-        if (useAutoupdatingLocale) {
-            if (![lastLocal isEqualToString:sub]) { lastLocal = [sub copy]; fLocal.dateFormat = lastLocal; }
-            [rendered addObject:[fLocal stringFromDate:ts] ?: @""];
-        } else {
-            if (![lastFixed isEqualToString:sub]) { lastFixed = [sub copy]; fFixed.dateFormat = lastFixed; }
-            [rendered addObject:[fFixed stringFromDate:ts] ?: @""];
+        if (c == '\'') {
+            i++;
+            while (i < len) {
+                unichar q = [pattern characterAtIndex:i];
+                if (q == '\'') {
+                    if (i + 1 < len && [pattern characterAtIndex:i + 1] == '\'') { [out appendString:@"'"]; i += 2; continue; }
+                    break;
+                }
+                [out appendString:[pattern substringWithRange:NSMakeRange(i, 1)]];
+                i++;
+            }
+            continue;
         }
+        if (c == '{') {
+            NSRange close = [pattern rangeOfString:@"}" options:0 range:NSMakeRange(i + 1, len - (i + 1))];
+            if (close.location != NSNotFound && close.location - i <= 16) {
+                NSString *name = [pattern substringWithRange:NSMakeRange(i + 1, close.location - (i + 1))];
+                NSString *val = nb_resolve_token(name, ts, isEn);
+                if (val != nil) { [out appendString:val]; i = close.location; continue; }
+            }
+        }
+        if (nb_is_date_token_char(c)) {
+            NSUInteger j = i + 1;
+            while (j < len && [pattern characterAtIndex:j] == c) j++;
+            NSString *run = [pattern substringWithRange:NSMakeRange(i, j - i)];
+            [out appendString:nb_format_date_token(run, dc, isEn)];
+            i = j - 1;
+            continue;
+        }
+        [out appendString:[pattern substringWithRange:NSMakeRange(i, 1)]];
     }
-    [fmtLock unlock];
-    return [rendered componentsJoinedByString:@"\n"];
+    return out;
 }
 
 // ---- NiceBarX-style segment code parser: (text=...,size=...,color=...,bgcolor=...,bold=1,italic=1,weight=...,y=...,alpha=...,kern=...) ----
-static NSString *nb_render_raw_literal(NSString *raw) {
+static NSString *nb_render_raw_literal(NSString *raw, NSDate *ts, BOOL isEn) {
     if (!raw.length) return @"";
     NSUInteger len = raw.length;
     // Strip one balanced outer pair of double quotes if present.
@@ -651,7 +909,7 @@ static NSString *nb_render_raw_literal(NSString *raw) {
             NSRange close = [raw rangeOfString:@"}" options:0 range:NSMakeRange(i + 1, len - (i + 1))];
             if (close.location != NSNotFound && close.location - i <= 16) {
                 NSString *name = [raw substringWithRange:NSMakeRange(i + 1, close.location - (i + 1))];
-                NSString *val = nb_resolve_token(name);
+                NSString *val = nb_resolve_token(name, ts, isEn);
                 if (val != nil) {
                     [out appendString:val];
                     i = close.location;
@@ -791,7 +1049,7 @@ static NSDictionary<NSString *, id> *nb_parse_tag_block(NSString *inside, NSDate
             // Preserve intentional leading/trailing spaces inside text=...
             renderedText = prefs_nicebar_render_line(rawVal, ts, useAutoupdatingLocale) ?: @"";
         } else if ([key isEqualToString:@"raw"] || [key isEqualToString:@"str"]) {
-            renderedText = nb_render_raw_literal(rawVal) ?: @"";
+            renderedText = nb_render_raw_literal(rawVal, ts, nb_is_english()) ?: @"";
         } else {
             NSString *val = [rawVal stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
             if ([key isEqualToString:@"size"] || [key isEqualToString:@"s"]) {
@@ -878,9 +1136,13 @@ NSArray<NSDictionary<NSString *, NSString *> *> *prefs_nicebar_presets(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         presets = @[
-            @{ @"name": @"NiceBarX",    @"desc": @"Clock + date + battery",
-               @"code": @"(text=HH:mm,size=15,bold=1)/n(text=E dd/MM,size=8.5)(text=\" · \",size=8.5)(text={bat}{chg},size=8.5,color=#34C759,bold=1)" },
-            @{ @"name": @"Orange",      @"desc": @"Weekday + clock + RAM",
+            @{ @"name": @"NiceBarX",    @"desc": @"Giờ + ngày + lịch âm + pin",
+               @"code": @"(text=HH:mm,size=15,bold=1)/n(text=E dd/MM · {am},size=8.5)(text=\" \",size=7)(text={bat}{chg},size=8.5,color=#34C759,bold=1)" },
+            @{ @"name": @"Lịch Âm",     @"desc": @"Giờ + dương/âm + pin",
+               @"code": @"(text=HH:mm,size=15,bold=1)/n(text=E dd/MM,size=8.5)(text=\" · \",size=8)(text={amfull},size=8.5,color=#FFD700,bold=1)" },
+            @{ @"name": @"Âm Lịch Full",@"desc": @"Mùng + Can Chi",
+               @"code": @"(text=HH:mm,size=14,bold=1)(text=\" \",size=7)(text={buoi},size=8.5,color=#FF9500)/n(text={ammung}/{amthang} {amnam},size=8,color=#FFD700)" },
+            @{ @"name": @"Orange",      @"desc": @"Thứ + giờ + RAM",
                @"code": @"(text=E,size=10,color=#F6941D,bold=1)(text=\" \",size=10)(text=HH:mm,size=14,bold=1)/n(text=dd/MM,size=8.5,color=#F6941D)(text=\" · \",size=8.5)(text={bat}{chg} {ram},size=8.5)" },
             @{ @"name": @"Pro Net",     @"desc": @"Clock + seconds + net speed",
                @"code": @"(text=HH:mm,size=14,bold=1)(text=:ss,size=9,color=#FF9500,y=1)/n(text={net},size=8,color=#32ADE6)" },

@@ -14,7 +14,7 @@ enum {
 };
 
 static NSString *const kDefaultFormatCode =
-    @"(text=HH:mm,size=15,bold=1)/n(text=E dd/MM,size=8.5)(text=\" · \",size=8.5)(text={bat}{chg},size=8.5,color=#34C759,bold=1)";
+    @"(text=HH:mm,size=15,bold=1)/n(text=E dd/MM · {am},size=8.5)(text=\" \",size=7)(text={bat}{chg},size=8.5,color=#34C759,bold=1)";
 
 typedef struct {
     int position;
@@ -29,7 +29,7 @@ typedef struct {
 } NiceBarConfig;
 
 static NSString *sFormatCode =
-    @"(text=HH:mm,size=15,bold=1)/n(text=E dd/MM,size=8.5)(text=\" · \",size=8.5)(text={bat}{chg},size=8.5,color=#34C759,bold=1)";
+    @"(text=HH:mm,size=15,bold=1)/n(text=E dd/MM · {am},size=8.5)(text=\" \",size=7)(text={bat}{chg},size=8.5,color=#34C759,bold=1)";
 static NiceBarConfig sConfig = {
     .position        = NiceBarPosClock,
     .offsetX         = 0.0,

@@ -428,22 +428,14 @@ static NSAttributedString *nicebar_attributed_from_segments(
 
     NSString *rawTime = _liveText[@"timeFormat"].length ? _liveText[@"timeFormat"] : [prefs_get(@"2nd", @"timeFormat") description];
     NSString *rawDate = _liveText[@"dateFormat"].length ? _liveText[@"dateFormat"] : [prefs_get(@"2nd", @"dateFormat") description];
-    NSString *timeFmt = prefs_normalize_date_format(rawTime.length ? rawTime : @"HH:mm");
-    NSString *dateFmt = prefs_normalize_date_format(rawDate.length ? rawDate : @"E dd/MM/yyyy");
     CGFloat timeSize = MAX(4.0, [prefs_get(@"2nd", @"timeSize") doubleValue]);
     CGFloat dateSize = MAX(4.0, [prefs_get(@"2nd", @"dateSize") doubleValue]);
 
     UIFontWeight weight = font_weight_for_choice(rl_pref_choice("2nd", "timeWeight"), UIFontWeightSemibold);
 
     NSDate *now = [NSDate date];
-    NSDateFormatter *f1 = [NSDateFormatter new];
-    f1.dateFormat = timeFmt;
-    NSDateFormatter *f2 = [NSDateFormatter new];
-    f2.dateFormat = dateFmt;
-    f2.locale = [NSLocale autoupdatingCurrentLocale];
-
-    NSString *line1 = [f1 stringFromDate:now] ?: @"";
-    NSString *line2 = [f2 stringFromDate:now] ?: @"";
+    NSString *line1 = prefs_nicebar_render_line(rawTime.length ? rawTime : @"HH:mm", now, YES) ?: @"";
+    NSString *line2 = prefs_nicebar_render_line(rawDate.length ? rawDate : @"E dd/MM · {am}", now, YES) ?: @"";
 
     NSMutableAttributedString *str = [NSMutableAttributedString new];
     [str appendAttributedString:[[NSAttributedString alloc] initWithString:line1 attributes:@{ NSFontAttributeName: [UIFont systemFontOfSize:timeSize weight:weight] }]];

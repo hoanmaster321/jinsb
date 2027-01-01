@@ -1,7 +1,7 @@
 {
   "id": "com.hoanmaster321.nicebar",
   "name": "NiceBar",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "author": "hoanmaster321",
   "section": "Status Bar",
   "description": "NiceBarX-style status bar customizer with unified Format Code editor, auto dark/light color, tokens, and X/Y position.",
@@ -11,7 +11,7 @@
       "title": "Format Code",
       "kind": "text",
       "multiline": true,
-      "default": "(text=HH:mm,size=15,bold=1)/n(text=E dd/MM,size=8.5)(text=\" · \",size=8.5)(text={bat}{chg},size=8.5,color=#34C759,bold=1)"
+      "default": "(text=HH:mm,size=15,bold=1)/n(text=E dd/MM · {am},size=8.5)(text=\" \",size=7)(text={bat}{chg},size=8.5,color=#34C759,bold=1)"
     },
     {
       "key": "position",
@@ -109,6 +109,8 @@
       "options": [
         "Use Format Code",
         "NiceBarX",
+        "Lịch Âm",
+        "Âm Lịch Full",
         "Orange",
         "Pro Sec",
         "Sys Info",
@@ -135,6 +137,10 @@
     {
       "kind": "note",
       "title": "=== ĐỊNH NGHĨA MÃ THỨ / NGÀY / THÁNG / NĂM ===\nE / EE : Thứ rút gọn (T2..T7, CN)\nEEE : Thứ vừa (Th 2..Th 7, CN)\nEEEE : Thứ đầy đủ (Thứ Hai..Thứ Bảy, Chủ Nhật)\ndd : Ngày có số 0 (01–31)\nd : Ngày không số 0 (1–31)\nMM : Tháng số có số 0 (01–12)\nM : Tháng số không số 0 (1–12)\nMMM : Tháng chữ ngắn (Th1..Th12)\nMMMM : Tháng đầy đủ (Tháng 1..Tháng 12)\nyy : Năm 2 số (27)\nyyyy : Năm 4 số (2027)"
+    },
+    {
+      "kind": "note",
+      "title": "=== ĐỊNH NGHĨA LỊCH ÂM VIỆT NAM (UTC+7) ===\n{am} / {lunar} : Ngày/tháng âm rút gọn (vd: 24/11, tháng nhuận: 15/4N)\n{amfull} : Ngày/tháng âm kèm ÂL (vd: 24/11 ÂL)\n{ammung} : Mùng 1..Mùng 10, từ ngày 11 hiện số (vd: Mùng 1, 24)\n{amngay} / {ld} : Chỉ ngày âm (vd: 24)\n{amthang} / {lm} : Chỉ tháng âm (vd: 11, 4N)\n{amnam} / {canchi} : Năm Can Chi (vd: Bính Ngọ, Đinh Mùi)"
     },
     {
       "kind": "note",
