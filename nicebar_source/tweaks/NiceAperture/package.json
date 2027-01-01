@@ -1,7 +1,7 @@
 {
   "id": "com.hoanmaster321.niceaperture",
   "name": "NiceAperture",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "author": "hoanmaster321",
   "section": "Dynamic Island",
   "description": "Dynamic Island Banner-to-Island notifications with deep customization, 3D shadow & rim glow, tunable spring physics, countdown bar, and Vietnamese + Lunar info pill.",
@@ -142,6 +142,53 @@
       "default": 2,
       "min": 1,
       "max": 4,
+      "step": 1
+    },
+    {
+      "key": "bannerTextOffsetX",
+      "title": "Banner Text Offset X",
+      "kind": "slider",
+      "default": 0,
+      "min": -40,
+      "max": 60,
+      "step": 1
+    },
+    {
+      "key": "bannerTextOffsetY",
+      "title": "Banner Text Offset Y",
+      "kind": "slider",
+      "default": 0,
+      "min": -40,
+      "max": 40,
+      "step": 1
+    },
+    {
+      "key": "bannerTextAlign",
+      "title": "Banner Text Alignment",
+      "kind": "choice",
+      "default": "Left",
+      "options": [
+        "Left",
+        "Center",
+        "Right"
+      ]
+    },
+    {
+      "key": "bannerLineGap",
+      "title": "Title–Body Spacing",
+      "kind": "slider",
+      "default": 2,
+      "min": -4,
+      "max": 16,
+      "step": 0.5
+    },
+    {
+      "key": "bannerIconOffsetY",
+      "title": "Icon Offset Y",
+      "kind": "slider",
+      "default": 0,
+      "min": -40,
+      "max": 40,
       "step": 1
     },
     {

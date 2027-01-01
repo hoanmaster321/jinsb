@@ -172,6 +172,11 @@
 "Title Font Size" = "Cỡ chữ tiêu đề";
 "Body Font Size" = "Cỡ chữ nội dung";
 "Body Max Lines" = "Số dòng nội dung tối đa";
+"Banner Text Offset X" = "Dịch ngang chữ thông báo (X)";
+"Banner Text Offset Y" = "Dịch dọc chữ thông báo (Y)";
+"Banner Text Alignment" = "Căn lề chữ thông báo";
+"Title–Body Spacing" = "Khoảng cách tiêu đề–nội dung";
+"Icon Offset Y" = "Dịch dọc icon thông báo (Y)";
 "Banner Duration (s)" = "Thời gian hiện (giây)";
 "Countdown Bar" = "Thanh đếm ngược";
 "Expand Animation" = "Hoạt ảnh bung Đảo";

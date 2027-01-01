@@ -656,7 +656,8 @@ static NSDictionary<NSString *, NSDictionary *> *na_preset_values(void) {
         CGFloat availH = MAX(12.0, bh - cTop - bPad);
         CGFloat iconSz = iconRaw * sc;
         CGFloat iconX = 14.0 * sc;
-        CGFloat iconY = cTop + MAX(0.0, (availH - iconSz) / 2.0);
+        CGFloat iconOffY = [self naNum:@"bannerIconOffsetY" fallback:0] * sc;
+        CGFloat iconY = cTop + MAX(0.0, (availH - iconSz) / 2.0) + iconOffY;
         _naBannerIcon.frame = CGRectMake(iconX, iconY, iconSz, iconSz);
         _naBannerIcon.layer.cornerRadius = MIN([self naNum:@"bannerIconRadius" fallback:11] * sc, iconSz / 2.0);
         _naBannerIcon.font = [UIFont systemFontOfSize:MAX(10, iconSz * 0.45) weight:UIFontWeightBold];
@@ -668,19 +669,30 @@ static NSDictionary<NSString *, NSDictionary *> *na_preset_values(void) {
         _naBannerBody.font = [UIFont systemFontOfSize:bodySz weight:UIFontWeightRegular];
         _naBannerBody.numberOfLines = maxLines;
 
+        NSString *alignStr = [self naStr:@"bannerTextAlign" fallback:@"Left"];
+        NSTextAlignment bAlign = [alignStr isEqualToString:@"Center"] ? NSTextAlignmentCenter
+            : ([alignStr isEqualToString:@"Right"] ? NSTextAlignmentRight : NSTextAlignmentLeft);
+        _naBannerTitle.textAlignment = bAlign;
+        _naBannerBody.textAlignment = bAlign;
+
         NSDateFormatter *tf = [NSDateFormatter new];
         tf.dateFormat = @"HH:mm";
         _naBannerTime.text = [tf stringFromDate:[NSDate date]];
 
-        CGFloat textX = iconX + iconSz + 10.0 * sc;
+        CGFloat baseTextX = iconX + iconSz + 10.0 * sc;
+        CGFloat textOffX = [self naNum:@"bannerTextOffsetX" fallback:0] * sc;
+        CGFloat textOffY = [self naNum:@"bannerTextOffsetY" fallback:0] * sc;
+        CGFloat lineGap = [self naNum:@"bannerLineGap" fallback:2] * sc;
+        CGFloat textX = MAX(10.0 * sc, MIN(MAX(10.0 * sc, bw - 60.0 * sc), baseTextX + textOffX));
         CGFloat timeW = 38.0 * sc;
         CGFloat titleH = ceil(titleSz * 1.35);
         CGFloat bodyEstH = ceil(bodySz * 1.3 * MIN(maxLines, 2));
-        CGFloat textBlockH = titleH + 2.0 * sc + bodyEstH;
-        CGFloat topY = cTop + MAX(0.0, (availH - textBlockH) / 2.0);
-        _naBannerTitle.frame = CGRectMake(textX, topY, MAX(40, bw - textX - timeW - 14 * sc), titleH);
+        CGFloat textBlockH = titleH + lineGap + bodyEstH;
+        CGFloat topY = cTop + MAX(0.0, (availH - textBlockH) / 2.0) + textOffY;
+        CGFloat bodyY = topY + titleH + lineGap;
+        _naBannerTitle.frame = CGRectMake(textX, topY, MAX(36, bw - textX - timeW - 14 * sc), titleH);
         _naBannerTime.frame = CGRectMake(bw - timeW - 12 * sc, topY + 1, timeW, 14 * sc);
-        _naBannerBody.frame = CGRectMake(textX, topY + titleH + 2.0 * sc, MAX(40, bw - textX - 14 * sc), MAX(14, bh - bPad - (topY + titleH + 2.0 * sc)));
+        _naBannerBody.frame = CGRectMake(textX, bodyY, MAX(36, bw - textX - 14 * sc), MAX(14, bh - bPad - bodyY));
 
         _naBannerProgress.hidden = !showProg;
         _naBannerProgress.backgroundColor = _naLastBorderColor ? [_naLastBorderColor colorWithAlphaComponent:0.92] : [UIColor colorWithRed:0 green:0.898 blue:1 alpha:0.92];
@@ -779,7 +791,7 @@ static NSDictionary<NSString *, NSDictionary *> *na_preset_values(void) {
     if ([customKeys containsObject:key]) {
         prefs_set(_tweak, @"preset", @"Use Custom");
     }
-    NSSet *bannerKeys = [NSSet setWithArray:@[@"bannerMode", @"testBanner", @"bannerBgStyle", @"bannerBgColor", @"bannerBgAlpha", @"bannerWidth", @"bannerHeight", @"bannerRadius", @"bannerTopOffset", @"bannerIconSize", @"bannerIconRadius", @"bannerTitleSize", @"bannerBodySize", @"bannerMaxLines", @"bannerDuration", @"bannerShowProgress", @"bannerAnim", @"animSpeed", @"springStiffness", @"springDamping", @"elevationScale"]];
+    NSSet *bannerKeys = [NSSet setWithArray:@[@"bannerMode", @"testBanner", @"bannerBgStyle", @"bannerBgColor", @"bannerBgAlpha", @"bannerWidth", @"bannerHeight", @"bannerRadius", @"bannerTopOffset", @"bannerIconSize", @"bannerIconRadius", @"bannerTitleSize", @"bannerBodySize", @"bannerMaxLines", @"bannerTextOffsetX", @"bannerTextOffsetY", @"bannerTextAlign", @"bannerLineGap", @"bannerIconOffsetY", @"bannerDuration", @"bannerShowProgress", @"bannerAnim", @"animSpeed", @"springStiffness", @"springDamping", @"elevationScale"]];
     NSSet *animReplayKeys = [NSSet setWithArray:@[@"testBanner", @"bannerAnim", @"animSpeed", @"springStiffness", @"springDamping", @"elevationScale"]];
     NSSet *idleKeys = [NSSet setWithArray:@[@"showIdleFrame", @"autoAlign", @"leftText", @"rightText", @"bottomText", @"width", @"height", @"pillBgAlpha", @"pillTopY"]];
     if ([bannerKeys containsObject:key]) {

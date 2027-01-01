@@ -1,4 +1,4 @@
-// NiceAperture 1.2.2 - Dynamic Island Banner-to-Island notifications with live hardware alignment,
+// NiceAperture 1.2.3 - Dynamic Island Banner-to-Island notifications with live hardware alignment,
 // cutout-safe banner layout, flicker-free single-layer collapse, optional idle frame,
 // 3D shadow & rim glow, tunable CoreAnimation spring physics, countdown bar, and Vietnamese + Lunar info pill.
 // Compatible with both Script.m (in-app JS) and resident.js (Stay without jinsb).
@@ -461,6 +461,14 @@ function readConfig() {
     bannerTitleSize: numPref('bannerTitleSize', 13, 10, 18),
     bannerBodySize: numPref('bannerBodySize', 11.5, 9, 16),
     bannerMaxLines: Math.round(numPref('bannerMaxLines', 2, 1, 4)),
+    bannerTextOffsetX: numPref('bannerTextOffsetX', 0, -40, 60),
+    bannerTextOffsetY: numPref('bannerTextOffsetY', 0, -40, 40),
+    bannerTextAlign: (() => {
+      const a = String(pref('bannerTextAlign') || 'Left');
+      return a === 'Center' || a === 'Right' ? a : 'Left';
+    })(),
+    bannerLineGap: numPref('bannerLineGap', 2, -4, 16),
+    bannerIconOffsetY: numPref('bannerIconOffsetY', 0, -40, 40),
     bannerDuration: numPref('bannerDuration', 4.5, 1.5, 12),
     bannerShowProgress: pref('bannerShowProgress') === null || pref('bannerShowProgress') === undefined ? true : Boolean(pref('bannerShowProgress')),
     shadowMode,
@@ -1471,7 +1479,7 @@ function layoutBannerCard(cfg, hostW) {
 
   const availH = bh - contentTop - bottomPad;
   const iconX = 14;
-  const iconY = contentTop + Math.max(0, (availH - iconSize) / 2);
+  const iconY = contentTop + Math.max(0, (availH - iconSize) / 2) + cfg.bannerIconOffsetY;
   if (bannerIconView) {
     bannerIconView.setFrame_([iconX, iconY, iconSize, iconSize]);
     bannerIconView.layer().setCornerRadius_(Math.min(cfg.bannerIconRadius, iconSize / 2));
@@ -1488,15 +1496,22 @@ function layoutBannerCard(cfg, hostW) {
   }
   bannerBodyLabel.setNumberOfLines_(cfg.bannerMaxLines);
 
-  const textX = iconX + iconSize + 12;
+  const alignCode = cfg.bannerTextAlign === 'Center' ? 1 : cfg.bannerTextAlign === 'Right' ? 2 : 0;
+  bannerTitleLabel.setTextAlignment_(alignCode);
+  bannerBodyLabel.setTextAlignment_(alignCode);
+
+  const baseTextX = iconX + iconSize + 12;
+  const textX = clamp(baseTextX + cfg.bannerTextOffsetX, 12, Math.max(12, bw - 80));
   const timeW = 42;
-  const titleW = Math.max(60, bw - textX - timeW - 18);
-  const textBlockH = titleH + 2 + bodyEstH;
-  const textTopY = contentTop + Math.max(0, (availH - textBlockH) / 2);
+  const titleW = Math.max(48, bw - textX - timeW - 18);
+  const lineGap = cfg.bannerLineGap;
+  const textBlockH = titleH + lineGap + bodyEstH;
+  const textTopY = contentTop + Math.max(0, (availH - textBlockH) / 2) + cfg.bannerTextOffsetY;
+  const bodyY = textTopY + titleH + lineGap;
 
   bannerTitleLabel.setFrame_([textX, textTopY, titleW, titleH]);
   bannerTimeLabel.setFrame_([bw - timeW - 16, textTopY + 2, timeW, 14]);
-  bannerBodyLabel.setFrame_([textX, textTopY + titleH + 2, Math.max(60, bw - textX - 18), Math.max(18, bh - bottomPad - (textTopY + titleH + 2))]);
+  bannerBodyLabel.setFrame_([textX, bodyY, Math.max(48, bw - textX - 18), Math.max(18, bh - bottomPad - bodyY)]);
 
   if (bannerProgressView) {
     const px = Math.min(cfg.bannerRadius * 0.6, 22);

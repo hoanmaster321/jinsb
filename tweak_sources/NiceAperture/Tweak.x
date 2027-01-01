@@ -68,6 +68,11 @@ typedef struct {
     CGFloat bannerTitleSize;
     CGFloat bannerBodySize;
     NSInteger bannerMaxLines;
+    CGFloat bannerTextOffsetX;
+    CGFloat bannerTextOffsetY;
+    NSTextAlignment bannerTextAlign;
+    CGFloat bannerLineGap;
+    CGFloat bannerIconOffsetY;
     CGFloat bannerDuration;
     BOOL bannerShowProgress;
 
@@ -259,6 +264,15 @@ static void loadConfig(void) {
     sCfg.bannerTitleSize = naPrefDouble("bannerTitleSize", 13, 10, 18);
     sCfg.bannerBodySize = naPrefDouble("bannerBodySize", 11.5, 9, 16);
     sCfg.bannerMaxLines = (NSInteger)llround(naPrefDouble("bannerMaxLines", 2, 1, 4));
+    sCfg.bannerTextOffsetX = naPrefDouble("bannerTextOffsetX", 0, -40, 60);
+    sCfg.bannerTextOffsetY = naPrefDouble("bannerTextOffsetY", 0, -40, 40);
+    switch (rl_pref_choice("NiceAperture", "bannerTextAlign")) {
+        case 1: sCfg.bannerTextAlign = NSTextAlignmentCenter; break;
+        case 2: sCfg.bannerTextAlign = NSTextAlignmentRight; break;
+        default: sCfg.bannerTextAlign = NSTextAlignmentLeft; break;
+    }
+    sCfg.bannerLineGap = naPrefDouble("bannerLineGap", 2, -4, 16);
+    sCfg.bannerIconOffsetY = naPrefDouble("bannerIconOffsetY", 0, -40, 40);
     sCfg.bannerDuration = naPrefDouble("bannerDuration", 4.5, 1.5, 12.0);
     sCfg.bannerShowProgress = naPrefBool("bannerShowProgress", YES);
 
@@ -922,7 +936,7 @@ static CGRect layoutBannerCard(CGFloat hostW) {
 
     CGFloat availH = bh - contentTop - bottomPad;
     CGFloat iconX = 14.0;
-    CGFloat iconY = contentTop + MAX(0.0, (availH - iconSize) / 2.0);
+    CGFloat iconY = contentTop + MAX(0.0, (availH - iconSize) / 2.0) + sCfg.bannerIconOffsetY;
     CGFloat iconR = MIN(sCfg.bannerIconRadius, iconSize / 2.0);
     sBannerIconView.frame = CGRectMake(iconX, iconY, iconSize, iconSize);
     sBannerIconView.layer.cornerRadius = iconR;
@@ -932,16 +946,21 @@ static CGRect layoutBannerCard(CGFloat hostW) {
     sBannerTitle.font = [UIFont systemFontOfSize:sCfg.bannerTitleSize weight:UIFontWeightSemibold];
     sBannerBody.font = [UIFont systemFontOfSize:sCfg.bannerBodySize weight:UIFontWeightRegular];
     sBannerBody.numberOfLines = sCfg.bannerMaxLines;
+    sBannerTitle.textAlignment = sCfg.bannerTextAlign;
+    sBannerBody.textAlignment = sCfg.bannerTextAlign;
 
-    CGFloat textX = iconX + iconSize + 12.0;
+    CGFloat baseTextX = iconX + iconSize + 12.0;
+    CGFloat textX = naClamp(baseTextX + sCfg.bannerTextOffsetX, 12.0, MAX(12.0, bw - 80.0));
     CGFloat timeW = 42.0;
-    CGFloat titleW = MAX(60.0, bw - textX - timeW - 18.0);
-    CGFloat textBlockH = titleH + 2.0 + bodyEstH;
-    CGFloat textTopY = contentTop + MAX(0.0, (availH - textBlockH) / 2.0);
+    CGFloat titleW = MAX(48.0, bw - textX - timeW - 18.0);
+    CGFloat lineGap = sCfg.bannerLineGap;
+    CGFloat textBlockH = titleH + lineGap + bodyEstH;
+    CGFloat textTopY = contentTop + MAX(0.0, (availH - textBlockH) / 2.0) + sCfg.bannerTextOffsetY;
+    CGFloat bodyY = textTopY + titleH + lineGap;
 
     sBannerTitle.frame = CGRectMake(textX, textTopY, titleW, titleH);
     sBannerTime.frame = CGRectMake(bw - timeW - 16.0, textTopY + 2.0, timeW, 14.0);
-    sBannerBody.frame = CGRectMake(textX, textTopY + titleH + 2.0, MAX(60.0, bw - textX - 18.0), MAX(18.0, bh - bottomPad - (textTopY + titleH + 2.0)));
+    sBannerBody.frame = CGRectMake(textX, bodyY, MAX(48.0, bw - textX - 18.0), MAX(18.0, bh - bottomPad - bodyY));
 
     CGFloat px = MIN(sCfg.bannerRadius * 0.6, 22.0);
     CGFloat pw = MAX(20.0, bw - px * 2.0);
