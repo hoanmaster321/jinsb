@@ -41,4 +41,7 @@
 @interface SBSystemApertureContainerView : UIView
 @end
 
+@interface PLClickPresentationInteractionManager : NSObject
+@end
+
 #endif /* NICEAPERTURE_TWEAK_H */

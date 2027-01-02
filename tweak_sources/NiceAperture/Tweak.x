@@ -154,6 +154,8 @@ static BOOL sNativeBannerShowing = NO;
 static __weak UIViewController *sActiveShortLookVC = nil;
 static __weak UIView *sActiveShortLookView = nil;
 static BOOL sLongLookActive = NO;
+static BOOL sShortLookDidAppear = NO;
+static CFAbsoluteTime sLongLookStartedAt = 0;
 static NSUInteger sBannerToken = 0;
 static CFAbsoluteTime sLastNotifPostedAt = 0;
 static NSString *sLastNotifSig = @"";
@@ -973,7 +975,7 @@ static void naEnforceStaticIslandMode(CGFloat hostW) {
 }
 
 static void setIdlePillVisible(BOOL visible) {
-    BOOL hideIdle = (sCfg.staticIslandMode != 0);
+    BOOL hideIdle = (sCfg.staticIslandMode != 0) || sLongLookActive;
     if (sPillShadow) sPillShadow.hidden = !(visible && sCfg.showIdleFrame && !hideIdle);
     if (!visible || hideIdle) {
         if (sLeftLabel) sLeftLabel.hidden = YES;
@@ -1040,7 +1042,7 @@ static void hideIslandBanner(BOOL immediate) {
         sBannerActive = NO;
         sBannerShadow.hidden = YES;
         sBannerShadow.alpha = 1.0;
-        setIdlePillVisible(!sNativeBannerShowing);
+        setIdlePillVisible(!sNativeBannerShowing && !sLongLookActive);
         return;
     }
     CGRect island = naResolveIslandRect(hostW, NO);
@@ -1056,7 +1058,7 @@ static void hideIslandBanner(BOOL immediate) {
         sBannerShadow.hidden = YES;
         naClearBannerAnimations();
         sBannerShadow.alpha = 1.0;
-        setIdlePillVisible(!sNativeBannerShowing);
+        setIdlePillVisible(!sNativeBannerShowing && !sLongLookActive);
         sLastTextKey = nil;
     });
 }
@@ -1069,6 +1071,8 @@ static void showIslandBanner(NSString *appName, NSString *title, NSString *body,
     if (sCfg.hideLandscape && host.width > host.height) return;
 
     NSUInteger myToken = ++sBannerToken;
+    sLongLookActive = NO;
+    sLongLookStartedAt = 0;
     sBannerActive = YES;
     sLastBannerKey = nil;
     sLastNotifSig = [NSString stringWithFormat:@"%@\x1f%@", title.length ? title : (appName ?: @""), body ?: @""];
@@ -1192,6 +1196,124 @@ static CGSize updateBadge(UILabel *label, NSString *code, NSTextAlignment align,
     return CGSizeMake(ceil(fit.width) + 4.0, ceil(fit.height) + 2.0);
 }
 
+static BOOL naContainsLongLookSubview(UIView *view, int depth) {
+    if (!view || depth > 2) return NO;
+    @try {
+        NSArray<UIView *> *subs = view.subviews;
+        for (UIView *sub in subs) {
+            NSString *cn = NSStringFromClass([sub class]) ?: @"";
+            if ([cn rangeOfString:@"_UIContextMenuContainerView"].location != NSNotFound ||
+                [cn rangeOfString:@"NCNotificationLongLook"].location != NSNotFound ||
+                [cn rangeOfString:@"NCExpandedPlatter"].location != NSNotFound ||
+                [cn rangeOfString:@"PLClickPresentation"].location != NSNotFound) {
+                return YES;
+            }
+            if (depth < 2 && naContainsLongLookSubview(sub, depth + 1)) return YES;
+        }
+    } @catch (__unused NSException *e) {}
+    return NO;
+}
+
+static BOOL naIsNativeLongLookOrContextMenuOpen(void) {
+    @try {
+        UIViewController *vc = sActiveShortLookVC;
+        if (vc) {
+            if (vc.presentedViewController != nil) return YES;
+            SEL getMgr = NSSelectorFromString(@"clickPresentationInteractionManager");
+            if ([vc respondsToSelector:getMgr]) {
+                id mgr = [(NCNotificationShortLookViewController *)vc clickPresentationInteractionManager];
+                if (mgr && [mgr respondsToSelector:NSSelectorFromString(@"hasCommittedToPresentation")]) {
+                    id committed = [mgr valueForKey:@"hasCommittedToPresentation"];
+                    if ([committed respondsToSelector:@selector(boolValue)] && [committed boolValue]) return YES;
+                }
+            }
+        }
+    } @catch (__unused NSException *e) {}
+
+    @try {
+        UIView *av = sActiveShortLookView;
+        if (sBannerActive && av && sShortLookDidAppear &&
+            (CFAbsoluteTimeGetCurrent() - sLastNotifShownAt > 0.55) &&
+            av.alpha > 0.25) {
+            return YES;
+        }
+    } @catch (__unused NSException *e) {}
+
+    @try {
+        NSMutableArray<UIWindow *> *allWindows = [NSMutableArray array];
+        UIApplication *app = UIApplication.sharedApplication;
+        if (app.connectedScenes.count > 0) {
+            for (UIScene *sc in app.connectedScenes) {
+                if ([sc isKindOfClass:[UIWindowScene class]]) {
+                    NSArray<UIWindow *> *ws = ((UIWindowScene *)sc).windows;
+                    if (ws.count > 0) [allWindows addObjectsFromArray:ws];
+                }
+            }
+        }
+        if (allWindows.count == 0) {
+            NSArray<UIWindow *> *ws = app.windows;
+            if (ws.count > 0) [allWindows addObjectsFromArray:ws];
+        }
+        for (UIWindow *w in allWindows) {
+            if (!w || w == sOverlayWindow || w.hidden || w.alpha <= 0.01) continue;
+            NSString *wc = NSStringFromClass([w class]) ?: @"";
+            if ([wc rangeOfString:@"ContextMenu"].location != NSNotFound ||
+                [wc rangeOfString:@"LongLook"].location != NSNotFound ||
+                [wc rangeOfString:@"ClickPresentation"].location != NSNotFound) {
+                return YES;
+            }
+            UIViewController *pvc = w.rootViewController.presentedViewController;
+            if (pvc) {
+                NSString *pc = NSStringFromClass([pvc class]) ?: @"";
+                if ([pc rangeOfString:@"LongLook"].location != NSNotFound ||
+                    [pc rangeOfString:@"ContextMenu"].location != NSNotFound ||
+                    [pc rangeOfString:@"Notification"].location != NSNotFound) {
+                    return YES;
+                }
+            }
+            if ([wc rangeOfString:@"Banner"].location != NSNotFound ||
+                [wc rangeOfString:@"SpringBoard"].location != NSNotFound ||
+                [wc rangeOfString:@"TransientOverlay"].location != NSNotFound) {
+                if (naContainsLongLookSubview(w, 0)) return YES;
+            }
+        }
+    } @catch (__unused NSException *e) {}
+
+    return NO;
+}
+
+static void naEnterLongLookUI(UIViewController *vc) {
+    sLongLookActive = YES;
+    sLongLookStartedAt = CFAbsoluteTimeGetCurrent();
+    sShortLookDidAppear = NO;
+    if (vc) {
+        @try {
+            UIView *v = vc.view;
+            if (v) { v.hidden = NO; v.alpha = 1.0; }
+        } @catch (__unused NSException *e) {}
+    }
+    UIView *av = sActiveShortLookView;
+    if (av) @try { av.hidden = NO; av.alpha = 1.0; } @catch (__unused NSException *e) {}
+    hideIslandBanner(YES);
+    setIdlePillVisible(NO);
+    if (sOverlayWindow) sOverlayWindow.hidden = YES;
+}
+
+static void naExitLongLookUI(void) {
+    sLongLookActive = NO;
+    sLongLookStartedAt = 0;
+    if (sOverlayWindow) {
+        CGSize h = naHostSize();
+        if (!(sCfg.hideLandscape && h.width > h.height)) {
+            sOverlayWindow.hidden = NO;
+        }
+    }
+    sLastLayoutKey = nil;
+    if (!sBannerActive && !sNativeBannerShowing) {
+        setIdlePillVisible(YES);
+    }
+}
+
 static void tick(BOOL force) {
     if (!ensureOverlay()) return;
     loadConfig();
@@ -1202,6 +1324,23 @@ static void tick(BOOL force) {
     }
 
     CFAbsoluteTime nowAbs = CFAbsoluteTimeGetCurrent();
+    if (sBannerActive && naIsNativeLongLookOrContextMenuOpen()) {
+        naEnterLongLookUI(sActiveShortLookVC);
+        return;
+    }
+    if (sLongLookActive) {
+        if (sBannerActive) hideIslandBanner(YES);
+        if (sOverlayWindow && !sOverlayWindow.hidden) sOverlayWindow.hidden = YES;
+        UIView *av = sActiveShortLookView;
+        if ((nowAbs - sLongLookStartedAt > 1.2) &&
+            !naIsNativeLongLookOrContextMenuOpen() &&
+            (!av || av.window == nil)) {
+            naExitLongLookUI();
+        } else {
+            return;
+        }
+    }
+
     if (nowAbs - sLastSceneCheck > 2.0) {
         sLastSceneCheck = nowAbs;
         @try {
@@ -1211,7 +1350,7 @@ static void tick(BOOL force) {
                 scene = naForegroundScene();
                 if (scene) sOverlayWindow.windowScene = scene;
             }
-            if (sOverlayWindow.hidden) sOverlayWindow.hidden = NO;
+            if (!sLongLookActive && sOverlayWindow.hidden) sOverlayWindow.hidden = NO;
         } @catch (__unused NSException *e) {}
     }
 
@@ -1356,14 +1495,7 @@ static void naRestoreActiveNativeBanner(void) {
 static BOOL naTriggerQuickReplyOnVC(UIViewController *vc) {
     UIViewController *target = vc ?: sActiveShortLookVC;
     if (!target) return NO;
-    @try {
-        UIView *v = target.view;
-        if (v) { v.hidden = NO; v.alpha = 1.0; }
-    } @catch (__unused NSException *e) {}
-    UIView *av = sActiveShortLookView;
-    if (av) @try { av.hidden = NO; av.alpha = 1.0; } @catch (__unused NSException *e) {}
-    sLongLookActive = YES;
-    hideIslandBanner(YES);
+    naEnterLongLookUI(target);
 
     @try {
         SEL getMgr = NSSelectorFromString(@"clickPresentationInteractionManager");
@@ -1397,7 +1529,7 @@ static BOOL naTriggerQuickReplyOnVC(UIViewController *vc) {
             return YES;
         }
     } @catch (__unused NSException *e) {}
-    sLongLookActive = NO;
+    naExitLongLookUI();
     return NO;
 }
 
@@ -1407,10 +1539,30 @@ static BOOL naTriggerQuickReplyOnVC(UIViewController *vc) {
     %orig;
     loadConfig();
     if (sCfg.bannerMode == NABannerIslandCapsule) {
+        naRestoreActiveNativeBanner();
+        sShortLookDidAppear = NO;
         sLastNotifPostedAt = CFAbsoluteTimeGetCurrent();
         sLongLookActive = NO;
+        sLongLookStartedAt = 0;
         showNotificationRequest(request);
     }
+}
+
+- (void)notificationViewControllerWillBeginUserInteraction:(id)vc {
+    %orig;
+    if (sBannerActive || sActiveShortLookVC) {
+        naEnterLongLookUI([vc isKindOfClass:[UIViewController class]] ? vc : sActiveShortLookVC);
+    }
+}
+
+- (void)notificationViewControllerWillPresentLongLook:(id)vc {
+    %orig;
+    naEnterLongLookUI([vc isKindOfClass:[UIViewController class]] ? vc : sActiveShortLookVC);
+}
+
+- (void)notificationViewControllerDidDismissLongLook:(id)vc {
+    %orig;
+    naExitLongLookUI();
 }
 
 - (void)notificationViewController:(id)vc executeAction:(id)action forNotificationRequest:(NCNotificationRequest *)request withParameters:(id)params completion:(id)completion {
@@ -1440,6 +1592,7 @@ static BOOL naTriggerQuickReplyOnVC(UIViewController *vc) {
 - (void)viewWillAppear:(BOOL)animated {
     %orig;
     if (!naIsBannerShortLookVC(self)) return;
+    sShortLookDidAppear = NO;
     loadConfig();
     if (sCfg.bannerMode == NABannerIslandCapsule) {
         @try {
@@ -1471,6 +1624,7 @@ static BOOL naTriggerQuickReplyOnVC(UIViewController *vc) {
                                  (CFAbsoluteTimeGetCurrent() - sLastNotifShownAt < sCfg.bannerDuration + 2.5);
                     if (!isDup) {
                         sLongLookActive = NO;
+                        sLongLookStartedAt = 0;
                         showNotificationRequest(req);
                     }
                 } @catch (__unused NSException *e) {}
@@ -1501,7 +1655,9 @@ static BOOL naTriggerQuickReplyOnVC(UIViewController *vc) {
 
 - (void)viewDidAppear:(BOOL)animated {
     %orig;
-    if (sLongLookActive || !sBannerActive || self != sActiveShortLookVC) return;
+    if (self != sActiveShortLookVC) return;
+    sShortLookDidAppear = YES;
+    if (sLongLookActive || !sBannerActive) return;
     loadConfig();
     if (sCfg.bannerMode == NABannerIslandCapsule) {
         @try {
@@ -1522,7 +1678,80 @@ static BOOL naTriggerQuickReplyOnVC(UIViewController *vc) {
     }
     if (sCfg.bannerMode == NABannerMorphNative) {
         sNativeBannerShowing = NO;
-        if (!sBannerActive) setIdlePillVisible(YES);
+        if (!sBannerActive && !sLongLookActive) setIdlePillVisible(YES);
+    }
+}
+
+- (void)viewDidDisappear:(BOOL)animated {
+    %orig;
+    if (self == sActiveShortLookVC) {
+        naRestoreActiveNativeBanner();
+        sShortLookDidAppear = NO;
+        if (sBannerActive) hideIslandBanner(YES);
+        if (sLongLookActive && !naIsNativeLongLookOrContextMenuOpen()) {
+            naExitLongLookUI();
+        }
+    }
+}
+
+- (void)clickPresentationInteractionManagerWillBeginUserInteraction:(id)mgr {
+    if (self == sActiveShortLookVC || sBannerActive) {
+        naEnterLongLookUI(self);
+    }
+    %orig;
+}
+
+- (id)clickPresentationInteractionManager:(id)mgr presentationForPresentingViewController:(id)vc {
+    if (self == sActiveShortLookVC || sBannerActive) {
+        naEnterLongLookUI(self);
+    }
+    return %orig;
+}
+
+- (void)clickPresentationInteractionManager:(id)mgr willDismissPresentedContentWithTrigger:(long long)trigger {
+    %orig;
+    if (sLongLookActive) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            if (sLongLookActive && !naIsNativeLongLookOrContextMenuOpen()) {
+                naExitLongLookUI();
+            }
+        });
+    }
+}
+
+- (void)_presentLongLookForScrollAnimated:(BOOL)animated {
+    naEnterLongLookUI(self);
+    %orig;
+}
+
+- (void)presentLongLookAnimated:(BOOL)animated completion:(id)completion {
+    naEnterLongLookUI(self);
+    %orig;
+}
+
+- (void)presentLongLookForScrollAnimated:(BOOL)animated {
+    naEnterLongLookUI(self);
+    %orig;
+}
+
+%end
+
+%hook PLClickPresentationInteractionManager
+
+- (void)presentIfPossible:(id)arg1 {
+    if (sBannerActive) naEnterLongLookUI(sActiveShortLookVC);
+    %orig;
+}
+
+- (id)clickPresentationInteraction:(id)arg1 presentationForPresentingViewController:(id)arg2 {
+    if (sBannerActive) naEnterLongLookUI(sActiveShortLookVC);
+    return %orig;
+}
+
+- (void)clickPresentationInteractionEnded:(id)arg1 wasCancelled:(BOOL)cancelled {
+    %orig;
+    if (sLongLookActive && !naIsNativeLongLookOrContextMenuOpen()) {
+        naExitLongLookUI();
     }
 }
 
@@ -1532,17 +1761,12 @@ static BOOL naTriggerQuickReplyOnVC(UIViewController *vc) {
 
 - (void)viewWillAppear:(BOOL)animated {
     %orig;
-    sLongLookActive = YES;
-    naRestoreActiveNativeBanner();
-    hideIslandBanner(YES);
+    naEnterLongLookUI(sActiveShortLookVC);
 }
 
 - (void)viewDidDisappear:(BOOL)animated {
     %orig;
-    sLongLookActive = NO;
-    if (!sBannerActive && !sNativeBannerShowing) {
-        setIdlePillVisible(YES);
-    }
+    naExitLongLookUI();
 }
 
 %end

@@ -1,5 +1,5 @@
-// NiceAperture 1.2.6 - Dynamic Island Banner-to-Island notifications with independent banner border,
-// optional static Dynamic Island hiding, native touch & Quick Reply, live hardware alignment,
+// NiceAperture 1.2.7 - Dynamic Island Banner-to-Island notifications with Quick Reply/Long Look overlap fix,
+// independent banner border, optional static Dynamic Island hiding, native touch & Quick Reply, live hardware alignment,
 // cutout-safe banner layout, flicker-free single-layer collapse, optional idle frame,
 // 3D shadow & rim glow, tunable CoreAnimation spring physics, countdown bar, and Vietnamese + Lunar info pill.
 // Compatible with both Script.m (in-app JS) and resident.js (Stay without jinsb).
@@ -159,6 +159,8 @@ let activeShortLookVC = null;
 let activeShortLookView = null;
 let activeShortLookHash = 0;
 let longLookActive = false;
+let shortLookDidAppear = false;
+let longLookStartedAt = 0;
 let hiddenApertureViews = [];
 let lastTestBanner = false;
 
@@ -1597,7 +1599,7 @@ function applyBannerPalette(cfg, nowMs) {
 
 function setIdlePillVisible(visible, cfg) {
   const c = cfg || readConfig();
-  const hideIdle = c.staticIslandMode !== 'Show';
+  const hideIdle = c.staticIslandMode !== 'Show' || longLookActive;
   if (pillShadowView) pillShadowView.setHidden_(!(visible && c.showIdleFrame && !hideIdle));
   if (!visible || hideIdle) {
     if (leftLabel) leftLabel.setHidden_(true);
@@ -1651,7 +1653,7 @@ function hideIslandBanner(immediate) {
     bannerCollapsing = false;
     bannerShadowView.setHidden_(true);
     bannerShadowView.setAlpha_(1.0);
-    setIdlePillVisible(isActive && !nativeBannerShowing, cfg);
+    setIdlePillVisible(isActive && !nativeBannerShowing && !longLookActive, cfg);
     return;
   }
 
@@ -1674,9 +1676,9 @@ function hideIslandBanner(immediate) {
     bannerShadowView.setHidden_(true);
     clearBannerAnimations();
     bannerShadowView.setAlpha_(1.0);
-    setIdlePillVisible(isActive && !nativeBannerShowing, readConfig());
+    setIdlePillVisible(isActive && !nativeBannerShowing && !longLookActive, readConfig());
     lastTextKey = '';
-    if (isActive) tick(true);
+    if (isActive && !longLookActive) tick(true);
   });
 }
 
@@ -1690,6 +1692,8 @@ function showIslandBanner(info) {
   if (cfg.hideLandscape && hostW > hostH) return;
 
   const myToken = ++bannerToken;
+  longLookActive = false;
+  longLookStartedAt = 0;
   bannerActive = true;
   bannerCollapsing = false;
   lastBannerAppearanceKey = '';
@@ -1820,6 +1824,156 @@ function layoutIdlePill(cfg, hostW, island, leftSize, rightSize, bottomSize) {
   if (bottomSize[0] > 0) bottomLabel.setFrame_([(hostW - bottomSize[0]) / 2 + cfg.offsetX, pillY + pillH + 3, bottomSize[0], bottomSize[1]]);
 }
 
+function containsLongLookSubview(view, depth) {
+  if (!view || depth > 2) return false;
+  try {
+    const subs = view.subviews ? view.subviews() : null;
+    if (!subs) return false;
+    const len = typeof subs.count === 'function' ? Number(subs.count()) : (subs.length || 0);
+    for (let i = 0; i < len; i++) {
+      const sub = typeof subs.objectAtIndex_ === 'function' ? subs.objectAtIndex_(i) : subs[i];
+      if (!sub) continue;
+      let cn = '';
+      try { cn = String(sub.class ? sub.class().description() : ''); } catch (e) {}
+      if (cn.indexOf('_UIContextMenuContainerView') !== -1 ||
+          cn.indexOf('NCNotificationLongLook') !== -1 ||
+          cn.indexOf('NCExpandedPlatter') !== -1 ||
+          cn.indexOf('PLClickPresentation') !== -1) {
+        return true;
+      }
+      if (depth < 2 && containsLongLookSubview(sub, depth + 1)) return true;
+    }
+  } catch (e) {}
+  return false;
+}
+
+function isNativeLongLookOrContextMenuOpen() {
+  try {
+    if (activeShortLookVC) {
+      if (activeShortLookVC.presentedViewController && activeShortLookVC.presentedViewController()) return true;
+      if (activeShortLookVC.clickPresentationInteractionManager) {
+        const mgr = activeShortLookVC.clickPresentationInteractionManager();
+        if (mgr && mgr.respondsToSelector_ && mgr.respondsToSelector_('hasCommittedToPresentation')) {
+          const committed = mgr.valueForKey_ ? mgr.valueForKey_('hasCommittedToPresentation') : null;
+          if (committed && committed.boolValue && committed.boolValue()) return true;
+        }
+      }
+    }
+  } catch (e) {}
+
+  try {
+    if (bannerActive && activeShortLookView && shortLookDidAppear &&
+        (Date.now() - lastNotifShownAt > 550)) {
+      const alpha = Number(activeShortLookView.alpha ? activeShortLookView.alpha() : 0);
+      if (alpha > 0.25) return true;
+    }
+  } catch (e) {}
+
+  try {
+    const app = cls('UIApplication') ? cls('UIApplication').sharedApplication() : null;
+    if (app) {
+      const allWindows = [];
+      try {
+        const scenes = app.connectedScenes ? app.connectedScenes() : null;
+        if (scenes) {
+          const sArr = typeof scenes.allObjects === 'function' ? scenes.allObjects() : scenes;
+          const sLen = typeof sArr.count === 'function' ? Number(sArr.count()) : (sArr.length || 0);
+          for (let i = 0; i < sLen; i++) {
+            const sc = typeof sArr.objectAtIndex_ === 'function' ? sArr.objectAtIndex_(i) : sArr[i];
+            if (!sc || !sc.windows) continue;
+            const ws = sc.windows();
+            const wLen = typeof ws.count === 'function' ? Number(ws.count()) : (ws.length || 0);
+            for (let j = 0; j < wLen; j++) {
+              allWindows.push(typeof ws.objectAtIndex_ === 'function' ? ws.objectAtIndex_(j) : ws[j]);
+            }
+          }
+        }
+      } catch (e) {}
+      if (!allWindows.length) {
+        try {
+          const ws = app.windows ? app.windows() : null;
+          const wLen = ws ? (typeof ws.count === 'function' ? Number(ws.count()) : (ws.length || 0)) : 0;
+          for (let j = 0; j < wLen; j++) {
+            allWindows.push(typeof ws.objectAtIndex_ === 'function' ? ws.objectAtIndex_(j) : ws[j]);
+          }
+        } catch (e) {}
+      }
+      for (let i = 0; i < allWindows.length; i++) {
+        const w = allWindows[i];
+        if (!w) continue;
+        if (overlayWindow && (w === overlayWindow || (overlayWindow.isEqual_ && overlayWindow.isEqual_(w)))) continue;
+        let isHidden = false;
+        let alpha = 1;
+        try { isHidden = Boolean(w.isHidden && w.isHidden()); } catch (e) {}
+        try { alpha = w.alpha ? Number(w.alpha()) : 1; } catch (e) {}
+        if (isHidden || alpha <= 0.01) continue;
+        let wc = '';
+        try { wc = String(w.class ? w.class().description() : ''); } catch (e) {}
+        if (wc.indexOf('ContextMenu') !== -1 ||
+            wc.indexOf('LongLook') !== -1 ||
+            wc.indexOf('ClickPresentation') !== -1) {
+          return true;
+        }
+        try {
+          const rvc = w.rootViewController ? w.rootViewController() : null;
+          const pvc = rvc && rvc.presentedViewController ? rvc.presentedViewController() : null;
+          if (pvc) {
+            const pc = String(pvc.class ? pvc.class().description() : '');
+            if (pc.indexOf('LongLook') !== -1 ||
+                pc.indexOf('ContextMenu') !== -1 ||
+                pc.indexOf('Notification') !== -1) {
+              return true;
+            }
+          }
+        } catch (e) {}
+        if (wc.indexOf('Banner') !== -1 ||
+            wc.indexOf('SpringBoard') !== -1 ||
+            wc.indexOf('TransientOverlay') !== -1) {
+          if (containsLongLookSubview(w, 0)) return true;
+        }
+      }
+    }
+  } catch (e) {}
+
+  return false;
+}
+
+function enterLongLookUI(vc) {
+  longLookActive = true;
+  longLookStartedAt = Date.now();
+  shortLookDidAppear = false;
+  if (vc) {
+    try {
+      const v = vc.view ? vc.view() : null;
+      if (v) { v.setHidden_(false); v.setAlpha_(1.0); }
+    } catch (e) {}
+  }
+  if (activeShortLookView) {
+    try { activeShortLookView.setHidden_(false); activeShortLookView.setAlpha_(1.0); } catch (e) {}
+  }
+  hideIslandBanner(true);
+  setIdlePillVisible(false, readConfig());
+  if (overlayWindow) {
+    try { overlayWindow.setHidden_(true); } catch (e) {}
+  }
+}
+
+function exitLongLookUI() {
+  longLookActive = false;
+  longLookStartedAt = 0;
+  const cfg = readConfig();
+  if (overlayWindow) {
+    const [hostW, hostH] = hostBounds();
+    if (!(cfg.hideLandscape && hostW > hostH)) {
+      try { overlayWindow.setHidden_(false); } catch (e) {}
+    }
+  }
+  lastLayoutKey = '';
+  if (!bannerActive && !nativeBannerShowing) {
+    setIdlePillVisible(isActive, cfg);
+  }
+}
+
 function keepSceneAlive(nowMs) {
   if (!overlayWindow || nowMs - sceneCheckAt < 2000) return;
   sceneCheckAt = nowMs;
@@ -1827,12 +1981,12 @@ function keepSceneAlive(nowMs) {
     let scene = overlayWindow.windowScene();
     const lost = !scene || Number(scene.activationState()) === -1;
     const hidden = Boolean(overlayWindow.isHidden());
-    if (!lost && !hidden) return;
+    if (!lost && (!hidden || longLookActive)) return;
     if (lost) {
       scene = foregroundScene();
       if (scene) overlayWindow.setWindowScene_(scene);
     }
-    overlayWindow.setHidden_(false);
+    if (!longLookActive) overlayWindow.setHidden_(false);
   } catch (e) {}
 }
 
@@ -1858,8 +2012,28 @@ function tick(force) {
     return;
   }
 
+  if (bannerActive && isNativeLongLookOrContextMenuOpen()) {
+    enterLongLookUI(activeShortLookVC);
+    return;
+  }
+  if (longLookActive) {
+    if (bannerActive) hideIslandBanner(true);
+    try {
+      if (overlayWindow && !overlayWindow.isHidden()) overlayWindow.setHidden_(true);
+    } catch (e) {}
+    let nativeAlive = false;
+    try { nativeAlive = Boolean(activeShortLookView && activeShortLookView.window && activeShortLookView.window()); } catch (e) {}
+    if ((nowMs - longLookStartedAt > 1200) &&
+        !isNativeLongLookOrContextMenuOpen() &&
+        !nativeAlive) {
+      exitLongLookUI();
+    } else {
+      return;
+    }
+  }
+
   keepSceneAlive(nowMs);
-  try { overlayWindow.setHidden_(false); } catch (e) {}
+  if (!longLookActive) try { overlayWindow.setHidden_(false); } catch (e) {}
   enforceStaticIslandMode(cfg, hostW);
 
   if (bannerActive) {
@@ -1997,15 +2171,7 @@ function restoreActiveNativeBanner() {
 function triggerQuickReplyOnVC(vc) {
   const target = vc || activeShortLookVC;
   if (!target) return false;
-  try {
-    const v = target.view ? target.view() : null;
-    if (v) { v.setHidden_(false); v.setAlpha_(1.0); }
-  } catch (e) {}
-  if (activeShortLookView) {
-    try { activeShortLookView.setHidden_(false); activeShortLookView.setAlpha_(1.0); } catch (e) {}
-  }
-  longLookActive = true;
-  hideIslandBanner(true);
+  enterLongLookUI(target);
 
   try {
     const mgr = target.clickPresentationInteractionManager ? target.clickPresentationInteractionManager() : null;
@@ -2032,7 +2198,7 @@ function triggerQuickReplyOnVC(vc) {
       return true;
     }
   } catch (e) {}
-  longLookActive = false;
+  exitLongLookUI();
   return false;
 }
 
@@ -2045,12 +2211,41 @@ if (cls('SBNotificationBannerDestination')) {
     if (cfg.bannerMode === 'Island Capsule') {
       const info = extractNotification(req);
       if (info) {
+        restoreActiveNativeBanner();
+        shortLookDidAppear = false;
         lastNotifPostedAt = Date.now();
         longLookActive = false;
+        longLookStartedAt = 0;
         showIslandBanner(info);
       }
     }
   });
+
+  try {
+    hook('SBNotificationBannerDestination', 'notificationViewControllerWillBeginUserInteraction:', (self, orig, vc) => {
+      orig();
+      if (!isActive) return;
+      if (bannerActive || activeShortLookVC) {
+        enterLongLookUI(vc || activeShortLookVC);
+      }
+    });
+  } catch (e) {}
+
+  try {
+    hook('SBNotificationBannerDestination', 'notificationViewControllerWillPresentLongLook:', (self, orig, vc) => {
+      orig();
+      if (!isActive) return;
+      enterLongLookUI(vc || activeShortLookVC);
+    });
+  } catch (e) {}
+
+  try {
+    hook('SBNotificationBannerDestination', 'notificationViewControllerDidDismissLongLook:', (self, orig, vc) => {
+      orig();
+      if (!isActive) return;
+      exitLongLookUI();
+    });
+  } catch (e) {}
 
   hook('SBNotificationBannerDestination', 'notificationViewController:executeAction:forNotificationRequest:withParameters:completion:', (self, orig, vc, action, req, params, completion) => {
     if (isActive && !longLookActive) {
@@ -2078,6 +2273,7 @@ if (cls('NCNotificationShortLookViewController')) {
     orig();
     if (!isActive) return;
     if (!isBannerShortLookVC(self)) return;
+    shortLookDidAppear = false;
     const cfg = readConfig();
     if (cfg.bannerMode === 'Island Capsule') {
       try {
@@ -2100,6 +2296,7 @@ if (cls('NCNotificationShortLookViewController')) {
           const isDup = sig === lastNotifSig && (Date.now() - lastNotifShownAt < cfg.bannerDuration * 1000 + 2500);
           if (!isDup) {
             longLookActive = false;
+            longLookStartedAt = 0;
             showIslandBanner(info);
           }
         }
@@ -2111,8 +2308,10 @@ if (cls('NCNotificationShortLookViewController')) {
 
   hook('NCNotificationShortLookViewController', 'viewDidAppear:', (self, orig, animated) => {
     orig();
-    if (!isActive || longLookActive || !bannerActive) return;
+    if (!isActive) return;
     if (!sameRemoteObj(activeShortLookVC, self, activeShortLookHash)) return;
+    shortLookDidAppear = true;
+    if (longLookActive || !bannerActive) return;
     const cfg = readConfig();
     if (cfg.bannerMode === 'Island Capsule') {
       try {
@@ -2138,26 +2337,94 @@ if (cls('NCNotificationShortLookViewController')) {
   });
 
   try {
+    hook('NCNotificationShortLookViewController', 'viewDidDisappear:', (self, orig, animated) => {
+      orig();
+      if (!isActive) return;
+      if (sameRemoteObj(activeShortLookVC, self, activeShortLookHash)) {
+        restoreActiveNativeBanner();
+        shortLookDidAppear = false;
+        if (bannerActive) hideIslandBanner(true);
+        if (longLookActive && !isNativeLongLookOrContextMenuOpen()) {
+          exitLongLookUI();
+        }
+      }
+    });
+  } catch (e) {}
+
+  try {
+    hook('NCNotificationShortLookViewController', 'clickPresentationInteractionManagerWillBeginUserInteraction:', (self, orig, mgr) => {
+      if (isActive && (sameRemoteObj(activeShortLookVC, self, activeShortLookHash) || bannerActive)) {
+        enterLongLookUI(self);
+      }
+      orig();
+    });
+  } catch (e) {}
+
+  try {
+    hook('NCNotificationShortLookViewController', 'clickPresentationInteractionManager:presentationForPresentingViewController:', (self, orig, mgr, vc) => {
+      if (isActive && (sameRemoteObj(activeShortLookVC, self, activeShortLookHash) || bannerActive)) {
+        enterLongLookUI(self);
+      }
+      return orig();
+    });
+  } catch (e) {}
+
+  try {
+    hook('NCNotificationShortLookViewController', 'clickPresentationInteractionManager:willDismissPresentedContentWithTrigger:', (self, orig, mgr, trigger) => {
+      orig();
+      if (isActive && longLookActive) {
+        after(0.25, () => {
+          if (longLookActive && !isNativeLongLookOrContextMenuOpen()) {
+            exitLongLookUI();
+          }
+        });
+      }
+    });
+  } catch (e) {}
+
+  try {
     hook('NCNotificationShortLookViewController', '_presentLongLookForScrollAnimated:', (self, orig, animated) => {
-      try {
-        const v = self.view();
-        if (v) { v.setHidden_(false); v.setAlpha_(1.0); }
-      } catch (e) {}
-      longLookActive = true;
-      hideIslandBanner(true);
+      if (isActive) enterLongLookUI(self);
       orig();
     });
   } catch (e) {}
 
   try {
     hook('NCNotificationShortLookViewController', 'presentLongLookAnimated:completion:', (self, orig, animated, completion) => {
-      try {
-        const v = self.view();
-        if (v) { v.setHidden_(false); v.setAlpha_(1.0); }
-      } catch (e) {}
-      longLookActive = true;
-      hideIslandBanner(true);
+      if (isActive) enterLongLookUI(self);
       orig();
+    });
+  } catch (e) {}
+
+  try {
+    hook('NCNotificationShortLookViewController', 'presentLongLookForScrollAnimated:', (self, orig, animated) => {
+      if (isActive) enterLongLookUI(self);
+      orig();
+    });
+  } catch (e) {}
+}
+
+if (cls('PLClickPresentationInteractionManager')) {
+  try {
+    hook('PLClickPresentationInteractionManager', 'presentIfPossible:', (self, orig, arg1) => {
+      if (isActive && bannerActive) enterLongLookUI(activeShortLookVC);
+      orig();
+    });
+  } catch (e) {}
+
+  try {
+    hook('PLClickPresentationInteractionManager', 'clickPresentationInteraction:presentationForPresentingViewController:', (self, orig, arg1, arg2) => {
+      if (isActive && bannerActive) enterLongLookUI(activeShortLookVC);
+      return orig();
+    });
+  } catch (e) {}
+
+  try {
+    hook('PLClickPresentationInteractionManager', 'clickPresentationInteractionEnded:wasCancelled:', (self, orig, arg1, cancelled) => {
+      orig();
+      if (isActive && longLookActive && !isNativeLongLookOrContextMenuOpen()) {
+        exitLongLookUI();
+      }
     });
   } catch (e) {}
 }
@@ -2166,18 +2433,13 @@ if (cls('NCNotificationLongLookViewController')) {
   hook('NCNotificationLongLookViewController', 'viewWillAppear:', (self, orig, animated) => {
     orig();
     if (!isActive) return;
-    longLookActive = true;
-    restoreActiveNativeBanner();
-    hideIslandBanner(true);
+    enterLongLookUI(activeShortLookVC);
   });
 
   hook('NCNotificationLongLookViewController', 'viewDidDisappear:', (self, orig, animated) => {
     orig();
     if (!isActive) return;
-    longLookActive = false;
-    if (!bannerActive && !nativeBannerShowing) {
-      setIdlePillVisible(isActive, readConfig());
-    }
+    exitLongLookUI();
   });
 }
 
@@ -2247,6 +2509,9 @@ if (typeof module !== 'undefined' && module.exports) {
     showIslandBanner,
     hideIslandBanner,
     triggerQuickReplyOnVC,
+    enterLongLookUI,
+    exitLongLookUI,
+    isNativeLongLookOrContextMenuOpen,
     triggerTestBanner,
     tick,
   };
