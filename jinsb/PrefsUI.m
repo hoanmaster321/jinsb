@@ -170,8 +170,12 @@
             TweakPrefsViewController *strong = me;
             if (!strong) { [timer invalidate]; return; }
             if ([strong isNiceApertureTweak]) {
-                if (strong->_naPreviewMode == 0 && ![[strong naVal:@"showIdleFrame"] boolValue]) return;
-                NSString *bs = [prefs_get(strong->_tweak, @"borderStyle") description];
+                if (strong->_naPreviewMode == 0 && (![[strong naVal:@"showIdleFrame"] boolValue] || ![[strong naStr:@"staticIslandMode" fallback:@"Show"] isEqualToString:@"Show"])) return;
+                NSString *bs = [strong naStr:@"borderStyle" fallback:@"Rainbow"];
+                if (strong->_naPreviewMode == 1) {
+                    NSString *bbs = [strong naStr:@"bannerBorderStyle" fallback:@"Follow Island"];
+                    if (![bbs isEqualToString:@"Follow Island"]) bs = bbs;
+                }
                 if (![bs isEqualToString:@"Rainbow"] && ![bs isEqualToString:@"Pink Pulse"]) return;
             }
             [strong refreshPreview];
@@ -532,8 +536,16 @@ static NSDictionary<NSString *, NSDictionary *> *na_preset_values(void) {
 
     [self installStickyPreview:container height:204];
 }
-- (UIColor *)naResolvePreviewBorderColor:(double)nowMs {
+- (UIColor *)naResolvePreviewBorderColor:(double)nowMs isBanner:(BOOL)isBanner {
     NSString *style = [self naStr:@"borderStyle" fallback:@"Rainbow"];
+    NSString *colorSpec = [self naStr:@"borderColor" fallback:@"#00E5FF"];
+    if (isBanner) {
+        NSString *bStyle = [self naStr:@"bannerBorderStyle" fallback:@"Follow Island"];
+        if (![bStyle isEqualToString:@"Follow Island"]) {
+            style = bStyle;
+            colorSpec = [self naStr:@"bannerBorderColor" fallback:@"#00E5FF"];
+        }
+    }
     double spd = MAX(0.25, [self naNum:@"rainbowSpeed" fallback:1.5]);
     if ([style isEqualToString:@"Off"]) return nil;
     if ([style isEqualToString:@"Rainbow"]) {
@@ -552,18 +564,18 @@ static NSDictionary<NSString *, NSDictionary *> *na_preset_values(void) {
     if ([style isEqualToString:@"Ice Blue"]) return [UIColor colorWithRed:0.22 green:0.741 blue:0.973 alpha:1.0];
     if ([style isEqualToString:@"Solid"]) {
         CGFloat r = 0, g = 0, b = 0, a = 1;
-        if (prefs_parse_color([self naStr:@"borderColor" fallback:@"#00E5FF"], &r, &g, &b, &a)) {
+        if (prefs_parse_color(colorSpec, &r, &g, &b, &a)) {
             return [UIColor colorWithRed:r green:g blue:b alpha:a];
         }
         return UIColor.labelColor;
     }
     return [UIColor colorWithRed:0.0 green:0.898 blue:1.0 alpha:1.0];
 }
-- (void)naApplyTwoLayerStyleToOuter:(CALayer *)outer inner:(CALayer *)inner radius:(CGFloat)radius scale:(CGFloat)scale nowMs:(double)nowMs {
-    UIColor *borderColor = [self naResolvePreviewBorderColor:nowMs];
+- (void)naApplyTwoLayerStyleToOuter:(CALayer *)outer inner:(CALayer *)inner radius:(CGFloat)radius scale:(CGFloat)scale nowMs:(double)nowMs isBanner:(BOOL)isBanner {
+    UIColor *borderColor = [self naResolvePreviewBorderColor:nowMs isBanner:isBanner];
     _naLastBorderColor = borderColor;
     NSString *shadowMode = [self naStr:@"shadowMode" fallback:@"3D Dark + Glow"];
-    CGFloat bw = [self naNum:@"borderWidth" fallback:2.0] * scale;
+    CGFloat bw = (isBanner ? [self naNum:@"bannerBorderWidth" fallback:2.0] : [self naNum:@"borderWidth" fallback:2.0]) * scale;
     CGFloat shOp = MAX(0, MIN(1, [self naNum:@"shadowOpacity" fallback:0.78]));
     CGFloat glowR = MAX(0, [self naNum:@"glowRadius" fallback:14]) * scale;
     CGFloat glowInt = MAX(0, MIN(1, [self naNum:@"glowIntensity" fallback:0.75]));
@@ -628,7 +640,8 @@ static NSDictionary<NSString *, NSDictionary *> *na_preset_values(void) {
     _naBannerGroup.hidden = (_naPreviewMode != 1);
 
     if (_naPreviewMode == 0) {
-        BOOL showFrame = [[self naVal:@"showIdleFrame"] boolValue];
+        BOOL hideStatic = ![[self naStr:@"staticIslandMode" fallback:@"Show"] isEqualToString:@"Show"];
+        BOOL showFrame = [[self naVal:@"showIdleFrame"] boolValue] && !hideStatic;
         CGFloat pillW = MAX(90, [self naNum:@"width" fallback:126]);
         CGFloat pillH = MAX(22, [self naNum:@"height" fallback:37]);
         CGFloat sc = MIN(1.0, (stageB.size.width - 130.0) / MAX(1.0, pillW));
@@ -637,16 +650,27 @@ static NSDictionary<NSString *, NSDictionary *> *na_preset_values(void) {
         CGFloat bw = showFrame && ![[self naStr:@"borderStyle" fallback:@"Rainbow"] isEqualToString:@"Off"]
             ? MAX(0, [self naNum:@"borderWidth" fallback:2.0]) * sc : 0;
         CGFloat x = (stageB.size.width - (w + bw * 2)) / 2.0;
-        CGFloat hasBottom = [self naStr:@"bottomText" fallback:@""].length > 0;
+        CGFloat hasBottom = !hideStatic && [self naStr:@"bottomText" fallback:@""].length > 0;
         CGFloat y = hasBottom ? MAX(16.0, (stageB.size.height - (h + bw * 2) - 22.0) / 2.0) : (stageB.size.height - (h + bw * 2)) / 2.0;
 
         CGFloat fw = w + bw * 2, fh = h + bw * 2;
         _naPillShadow.frame = CGRectMake(x, y, fw, fh);
         _naPillInner.frame = CGRectMake(0, 0, fw, fh);
+        if (hideStatic) {
+            _naPillInner.backgroundColor = [UIColor colorWithRed:0.04 green:0.04 blue:0.06 alpha:0.15];
+            _naPillInner.layer.cornerRadius = fh / 2.0;
+            _naPillInner.layer.borderWidth = 0;
+            _naPillInner.layer.shadowOpacity = 0;
+            _naPillShadow.layer.shadowOpacity = 0;
+            _naLeftLabel.hidden = YES;
+            _naRightLabel.hidden = YES;
+            _naBottomLabel.hidden = YES;
+            return;
+        }
         if (showFrame) {
             CGFloat bgA = MAX(0.0, MIN(1.0, [self naNum:@"pillBgAlpha" fallback:0.0]));
             _naPillInner.backgroundColor = [UIColor colorWithRed:0.04 green:0.04 blue:0.06 alpha:(0.15 + 0.85 * bgA)];
-            [self naApplyTwoLayerStyleToOuter:_naPillShadow.layer inner:_naPillInner.layer radius:fh / 2.0 scale:sc nowMs:nowMs];
+            [self naApplyTwoLayerStyleToOuter:_naPillShadow.layer inner:_naPillInner.layer radius:fh / 2.0 scale:sc nowMs:nowMs isBanner:NO];
         } else {
             _naPillInner.backgroundColor = [UIColor colorWithRed:0.04 green:0.04 blue:0.06 alpha:0.95];
             _naPillInner.layer.cornerRadius = fh / 2.0;
@@ -706,7 +730,7 @@ static NSDictionary<NSString *, NSDictionary *> *na_preset_values(void) {
 
         _naBannerShadow.frame = CGRectMake(bx, by, bw, bh);
         _naBannerCard.frame = CGRectMake(0, 0, bw, bh);
-        [self naApplyTwoLayerStyleToOuter:_naBannerShadow.layer inner:_naBannerCard.layer radius:bRadius scale:sc nowMs:nowMs];
+        [self naApplyTwoLayerStyleToOuter:_naBannerShadow.layer inner:_naBannerCard.layer radius:bRadius scale:sc nowMs:nowMs isBanner:YES];
 
         _naBannerCutout.hidden = YES;
 
@@ -878,9 +902,9 @@ static NSDictionary<NSString *, NSDictionary *> *na_preset_values(void) {
     if ([customKeys containsObject:key]) {
         prefs_set(_tweak, @"preset", @"Use Custom");
     }
-    NSSet *bannerKeys = [NSSet setWithArray:@[@"bannerMode", @"testBanner", @"bannerBgStyle", @"bannerBgColor", @"bannerBgAlpha", @"bannerWidth", @"bannerHeight", @"bannerRadius", @"bannerTopOffset", @"bannerIconSize", @"bannerIconRadius", @"bannerTitleSize", @"bannerBodySize", @"bannerMaxLines", @"bannerTextOffsetX", @"bannerTextOffsetY", @"bannerTextAlign", @"bannerLineGap", @"bannerIconOffsetY", @"bannerDuration", @"bannerShowProgress", @"bannerAnim", @"animSpeed", @"springStiffness", @"springDamping", @"elevationScale"]];
+    NSSet *bannerKeys = [NSSet setWithArray:@[@"bannerMode", @"bannerTapAction", @"testBanner", @"bannerBgStyle", @"bannerBgColor", @"bannerBgAlpha", @"bannerBorderStyle", @"bannerBorderColor", @"bannerBorderWidth", @"bannerWidth", @"bannerHeight", @"bannerRadius", @"bannerTopOffset", @"bannerIconSize", @"bannerIconRadius", @"bannerTitleSize", @"bannerBodySize", @"bannerMaxLines", @"bannerTextOffsetX", @"bannerTextOffsetY", @"bannerTextAlign", @"bannerLineGap", @"bannerIconOffsetY", @"bannerDuration", @"bannerShowProgress", @"bannerAnim", @"animSpeed", @"springStiffness", @"springDamping", @"elevationScale"]];
     NSSet *animReplayKeys = [NSSet setWithArray:@[@"testBanner", @"bannerAnim", @"animSpeed", @"springStiffness", @"springDamping", @"elevationScale"]];
-    NSSet *idleKeys = [NSSet setWithArray:@[@"showIdleFrame", @"autoAlign", @"leftText", @"rightText", @"bottomText", @"width", @"height", @"pillBgAlpha", @"pillTopY"]];
+    NSSet *idleKeys = [NSSet setWithArray:@[@"showIdleFrame", @"staticIslandMode", @"autoAlign", @"leftText", @"rightText", @"bottomText", @"width", @"height", @"pillBgAlpha", @"pillTopY"]];
     if ([bannerKeys containsObject:key]) {
         _naPreviewMode = 1;
         _naModeControl.selectedSegmentIndex = 1;
@@ -1203,7 +1227,8 @@ static NSString *number_text(double v, double step) {       // as many decimals 
         field.smartQuotesType = UITextSmartQuotesTypeNo; field.smartDashesType = UITextSmartDashesTypeNo; field.smartInsertDeleteType = UITextSmartInsertDeleteTypeNo;
         field.returnKeyType = UIReturnKeyDone; field.clearButtonMode = UITextFieldViewModeWhileEditing; field.delegate = self; field.textColor = UIColor.secondaryLabelColor;
         BOOL isColorField = [key isEqualToString:@"line1Color"] || [key isEqualToString:@"line2Color"] || [key isEqualToString:@"defaultColor"]
-            || [key isEqualToString:@"borderColor"] || [key isEqualToString:@"shadowColor"] || [key isEqualToString:@"bannerBgColor"];
+            || [key isEqualToString:@"borderColor"] || [key isEqualToString:@"shadowColor"] || [key isEqualToString:@"bannerBgColor"]
+            || [key isEqualToString:@"bannerBorderColor"];
         if (isColorField) {
             UIView *wrap = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 22, 22)];
             UIView *swatch = [[UIView alloc] initWithFrame:CGRectMake(4, 4, 14, 14)];

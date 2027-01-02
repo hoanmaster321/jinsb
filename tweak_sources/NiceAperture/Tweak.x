@@ -55,11 +55,16 @@ typedef struct {
     int bannerTapAction; // 0 = Quick Reply, 1 = Open App
     BOOL testBanner;
     BOOL showIdleFrame;
+    int staticIslandMode; // 0 = Show, 1 = Hide Idle Pill, 2 = Hide All System
     BOOL autoAlign;
     int bannerBgStyle;
     CGFloat bgR, bgG, bgB;
     BOOL hasBgColor;
     CGFloat bannerBgAlpha;
+    int bannerBorderStyle; // 0 = Follow Island, 1..9 = Rainbow..Off
+    CGFloat bbrR, bbrG, bbrB, bbrA;
+    BOOL hasBannerBorderColor;
+    CGFloat bannerBorderWidth;
     CGFloat bannerWidth;
     CGFloat bannerHeight;
     CGFloat bannerRadius;
@@ -159,6 +164,7 @@ static CFAbsoluteTime sLastAdaptiveCheck = 0;
 static CFAbsoluteTime sLastSceneCheck = 0;
 static BOOL sHasLiveIslandRect = NO;
 static CGRect sLiveIslandRect;
+static NSHashTable<UIView *> *sHiddenApertureViews = nil;
 static CFAbsoluteTime sLastIslandProbe = 0;
 static CFAbsoluteTime sLastHookProbe = 0;
 
@@ -253,6 +259,8 @@ static void loadConfig(void) {
     if (sCfg.bannerTapAction != 1) sCfg.bannerTapAction = 0;
     sCfg.testBanner = naPrefBool("testBanner", NO);
     sCfg.showIdleFrame = naPrefBool("showIdleFrame", NO);
+    sCfg.staticIslandMode = rl_pref_choice("NiceAperture", "staticIslandMode");
+    if (sCfg.staticIslandMode < 0 || sCfg.staticIslandMode > 2) sCfg.staticIslandMode = 0;
     sCfg.autoAlign = naPrefBool("autoAlign", YES);
     sCfg.bannerBgStyle = rl_pref_choice("NiceAperture", "bannerBgStyle");
     if (sCfg.bannerBgStyle < 0 || sCfg.bannerBgStyle > NABgCustom) sCfg.bannerBgStyle = NABgOLEDBlack;
@@ -261,6 +269,11 @@ static void loadConfig(void) {
     CGFloat dummyA = 1.0;
     sCfg.hasBgColor = prefs_parse_color(bgHex, &sCfg.bgR, &sCfg.bgG, &sCfg.bgB, &dummyA);
     sCfg.bannerBgAlpha = naPrefDouble("bannerBgAlpha", 0.95, 0.3, 1.0);
+    sCfg.bannerBorderStyle = rl_pref_choice("NiceAperture", "bannerBorderStyle");
+    if (sCfg.bannerBorderStyle < 0 || sCfg.bannerBorderStyle > 9) sCfg.bannerBorderStyle = 0;
+    NSString *bbrHex = rl_pref_string("NiceAperture", "bannerBorderColor") ?: @"#00E5FF";
+    sCfg.hasBannerBorderColor = prefs_parse_color(bbrHex, &sCfg.bbrR, &sCfg.bbrG, &sCfg.bbrB, &sCfg.bbrA);
+    sCfg.bannerBorderWidth = naPrefDouble("bannerBorderWidth", 2.0, 0.0, 6.0);
     sCfg.bannerWidth = naPrefDouble("bannerWidth", 340, 220, 390);
     sCfg.bannerHeight = naPrefDouble("bannerHeight", 74, 54, 160);
     sCfg.bannerRadius = naPrefDouble("bannerRadius", 32, 12, 48);
@@ -379,10 +392,17 @@ static void loadConfig(void) {
 
 #pragma mark - Colors & 2-Layer 3D Style
 
-static UIColor *resolveBorderColor(double nowMs, NSString **outKey) {
+static UIColor *resolveBorderColor(double nowMs, BOOL isBanner, NSString **outKey) {
     CGFloat r = 0, g = 0, b = 0, a = 1;
     CGFloat spd = sCfg.rainbowSpeed > 0.1 ? sCfg.rainbowSpeed : 1.5;
-    switch (sCfg.borderStyle) {
+    BOOL useBanner = isBanner && sCfg.bannerBorderStyle > 0;
+    int style = useBanner ? (sCfg.bannerBorderStyle - 1) : sCfg.borderStyle;
+    BOOL hasCol = useBanner ? sCfg.hasBannerBorderColor : sCfg.hasBorderColor;
+    CGFloat cr = useBanner ? sCfg.bbrR : sCfg.brR;
+    CGFloat cg = useBanner ? sCfg.bbrG : sCfg.brG;
+    CGFloat cb = useBanner ? sCfg.bbrB : sCfg.brB;
+    CGFloat ca = useBanner ? sCfg.bbrA : sCfg.brA;
+    switch (style) {
         case NABorderOff:
             if (outKey) *outKey = @"none";
             return nil;
@@ -433,9 +453,9 @@ static UIColor *resolveBorderColor(double nowMs, NSString **outKey) {
             if (outKey) *outKey = @"ice";
             return [UIColor colorWithRed:0.22 green:0.741 blue:0.973 alpha:1.0];
         case NABorderSolid:
-            if (sCfg.hasBorderColor) {
-                if (outKey) *outKey = [NSString stringWithFormat:@"solid:%.2f,%.2f,%.2f", sCfg.brR, sCfg.brG, sCfg.brB];
-                return [UIColor colorWithRed:sCfg.brR green:sCfg.brG blue:sCfg.brB alpha:sCfg.brA];
+            if (hasCol) {
+                if (outKey) *outKey = [NSString stringWithFormat:@"solid:%.2f,%.2f,%.2f", cr, cg, cb];
+                return [UIColor colorWithRed:cr green:cg blue:cb alpha:ca];
             }
             if (outKey) *outKey = [NSString stringWithFormat:@"auto:%@", sAdaptiveKey];
             return sAdaptiveColor ?: [UIColor whiteColor];
@@ -464,11 +484,12 @@ static UIColor *resolveShadowColor(UIColor *borderColor, NSString **outKey) {
 
 static void applyTwoLayerStyle(CALayer *outerLayer, CALayer *innerLayer, double nowMs, CGFloat radius, BOOL isBanner) {
     if (!innerLayer) return;
+    CGFloat bw = isBanner ? sCfg.bannerBorderWidth : sCfg.borderWidth;
     NSString *bKey = nil, *sKey = nil;
-    UIColor *br = resolveBorderColor(nowMs, &bKey);
+    UIColor *br = resolveBorderColor(nowMs, isBanner, &bKey);
     UIColor *sh = resolveShadowColor(br, &sKey);
     NSString *key = [NSString stringWithFormat:@"%@|%@|%.2f|%d|%.2f|%.1f|%.2f|%.1f|%.1f|%.1f",
-                     bKey, sKey, sCfg.borderWidth, sCfg.shadowMode,
+                     bKey, sKey, bw, sCfg.shadowMode,
                      sCfg.shadowOpacity, sCfg.glowRadius, sCfg.glowIntensity,
                      sCfg.shadowOffsetX, sCfg.shadowOffsetY, radius];
     if (isBanner) {
@@ -487,8 +508,8 @@ static void applyTwoLayerStyle(CALayer *outerLayer, CALayer *innerLayer, double 
     @try { innerLayer.cornerCurve = @"continuous"; } @catch (__unused NSException *e) {}
 
     CGFloat glowInt = naClamp(sCfg.glowIntensity, 0.0, 1.0);
-    if (br && sCfg.borderWidth > 0.0) {
-        innerLayer.borderWidth = sCfg.borderWidth;
+    if (br && bw > 0.0) {
+        innerLayer.borderWidth = bw;
         innerLayer.borderColor = br.CGColor;
         BOOL hasGlow = (sCfg.shadowMode == NAShadowDarkAndGlow ||
                         sCfg.shadowMode == NAShadowNeonGlow ||
@@ -534,7 +555,7 @@ static void applyTwoLayerStyle(CALayer *outerLayer, CALayer *innerLayer, double 
 
 static void applyBannerPalette(double nowMs) {
     if (!sBannerCard) return;
-    UIColor *brColor = resolveBorderColor(nowMs, nil);
+    UIColor *brColor = resolveBorderColor(nowMs, YES, nil);
     CGFloat alpha = naClamp(sCfg.bannerBgAlpha, 0.3, 1.0);
     CGFloat br = 0.0, bg = 0.898, bb = 1.0, ba = 1.0;
     if (brColor) @try { [brColor getRed:&br green:&bg blue:&bb alpha:&ba]; } @catch (__unused NSException *e) {}
@@ -909,9 +930,52 @@ static CGRect naResolveIslandRect(CGFloat hostW, BOOL forceProbe) {
     return CGRectMake((hostW - sCfg.width) / 2.0 + sCfg.offsetX, sCfg.pillTopY + sCfg.offsetY, sCfg.width, sCfg.height);
 }
 
+static void naRestoreHiddenApertureViews(void) {
+    if (!sHiddenApertureViews) return;
+    for (UIView *v in [sHiddenApertureViews allObjects]) {
+        @try { v.hidden = NO; } @catch (__unused NSException *e) {}
+    }
+    [sHiddenApertureViews removeAllObjects];
+}
+
+static void naEnforceStaticIslandMode(CGFloat hostW) {
+#ifdef RL_TWEAK_H
+    if (sCfg.staticIslandMode == 0) {
+        naRestoreHiddenApertureViews();
+        return;
+    }
+    if (!sHiddenApertureViews) sHiddenApertureViews = [NSHashTable weakObjectsHashTable];
+    const char *names[2] = { "SBSystemApertureContainerView", "_SBSystemApertureContainerView" };
+    for (int n = 0; n < 2; n++) {
+        NSArray *list = nil;
+        @try { list = rl_find_views(names[n]); } @catch (__unused NSException *e) {}
+        for (UIView *v in list) {
+            CGRect r = CGRectZero;
+            BOOL valid = NO;
+            @try {
+                r = [v convertRect:v.bounds toView:nil];
+                valid = naIsValidIslandRect(r, hostW);
+            } @catch (__unused NSException *e) {}
+            if (valid && !sHasLiveIslandRect) { sLiveIslandRect = r; sHasLiveIslandRect = YES; }
+            BOOL shouldHide = (sCfg.staticIslandMode == 2) || (valid && r.size.width <= 165.0 && r.size.height <= 48.0);
+            if (shouldHide) {
+                if (![sHiddenApertureViews containsObject:v]) {
+                    [sHiddenApertureViews addObject:v];
+                    rl_when_app_gone(v, @selector(setHidden:), 0);
+                }
+                @try { v.hidden = YES; } @catch (__unused NSException *e) {}
+            } else if ([sHiddenApertureViews containsObject:v]) {
+                @try { v.hidden = NO; } @catch (__unused NSException *e) {}
+            }
+        }
+    }
+#endif
+}
+
 static void setIdlePillVisible(BOOL visible) {
-    if (sPillShadow) sPillShadow.hidden = !(visible && sCfg.showIdleFrame);
-    if (!visible) {
+    BOOL hideIdle = (sCfg.staticIslandMode != 0);
+    if (sPillShadow) sPillShadow.hidden = !(visible && sCfg.showIdleFrame && !hideIdle);
+    if (!visible || hideIdle) {
         if (sLeftLabel) sLeftLabel.hidden = YES;
         if (sRightLabel) sRightLabel.hidden = YES;
         if (sBottomLabel) sBottomLabel.hidden = YES;
@@ -1151,6 +1215,7 @@ static void tick(BOOL force) {
         } @catch (__unused NSException *e) {}
     }
 
+    naEnforceStaticIslandMode(host.width);
     double nowMs = [[NSDate date] timeIntervalSince1970] * 1000.0;
     if (sBannerActive) {
         applyBannerPalette(nowMs);
@@ -1158,6 +1223,10 @@ static void tick(BOOL force) {
         return;
     }
     if (sNativeBannerShowing) return;
+    if (sCfg.staticIslandMode != 0) {
+        setIdlePillVisible(NO);
+        return;
+    }
 
     CGRect island = naResolveIslandRect(host.width, force);
     CGFloat pad = (sCfg.showIdleFrame && sCfg.autoAlign && sCfg.borderStyle != NABorderOff && sCfg.borderWidth > 0.0) ? sCfg.borderWidth : 0.0;
@@ -1259,6 +1328,7 @@ static void tick(BOOL force) {
         sLastLayoutKey = nil;
         if (!sBannerActive && !sNativeBannerShowing) tick(NO);
     }
+    if (sCfg.staticIslandMode != 0) naEnforceStaticIslandMode(hostW);
 }
 
 %end

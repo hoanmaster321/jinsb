@@ -1,4 +1,5 @@
-// NiceAperture 1.2.5 - Dynamic Island Banner-to-Island notifications with native touch & Quick Reply,
+// NiceAperture 1.2.6 - Dynamic Island Banner-to-Island notifications with independent banner border,
+// optional static Dynamic Island hiding, native touch & Quick Reply, live hardware alignment,
 // cutout-safe banner layout, flicker-free single-layer collapse, optional idle frame,
 // 3D shadow & rim glow, tunable CoreAnimation spring physics, countdown bar, and Vietnamese + Lunar info pill.
 // Compatible with both Script.m (in-app JS) and resident.js (Stay without jinsb).
@@ -158,6 +159,7 @@ let activeShortLookVC = null;
 let activeShortLookView = null;
 let activeShortLookHash = 0;
 let longLookActive = false;
+let hiddenApertureViews = [];
 let lastTestBanner = false;
 
 let adaptiveColor = null;
@@ -448,10 +450,17 @@ function readConfig() {
     bannerTapAction: String(pref('bannerTapAction') || 'Quick Reply') === 'Open App' ? 'Open App' : 'Quick Reply',
     testBanner: Boolean(pref('testBanner')),
     showIdleFrame: Boolean(pref('showIdleFrame')),
+    staticIslandMode: (() => {
+      const m = String(pref('staticIslandMode') || 'Show');
+      return m === 'Hide Idle Pill' || m === 'Hide All System' ? m : 'Show';
+    })(),
     autoAlign: pref('autoAlign') === null || pref('autoAlign') === undefined ? true : Boolean(pref('autoAlign')),
     bannerBgStyle,
     bannerBgColor: String(pref('bannerBgColor') || '#0D0D12'),
     bannerBgAlpha: numPref('bannerBgAlpha', 0.95, 0.3, 1.0),
+    bannerBorderStyle: String(pref('bannerBorderStyle') || 'Follow Island'),
+    bannerBorderColor: String(pref('bannerBorderColor') || '#00E5FF'),
+    bannerBorderWidth: numPref('bannerBorderWidth', 2.0, 0, 6),
     bannerAnim,
     animSpeed: numPref('animSpeed', 0.45, 0.15, 1.2),
     springStiffness: numPref('springStiffness', 260, 100, 600),
@@ -890,9 +899,15 @@ function buildAttributedString(cfg, segments, align) {
 
 // -------------------- Border & 3D Shadow Styling --------------------
 
-function borderColorRGBA(cfg, nowMs) {
+function borderColorRGBA(cfg, nowMs, isBanner) {
   const spd = cfg.rainbowSpeed || 1.5;
-  switch (cfg.borderStyle) {
+  const style = isBanner && cfg.bannerBorderStyle && cfg.bannerBorderStyle !== 'Follow Island'
+    ? cfg.bannerBorderStyle
+    : cfg.borderStyle;
+  const colorSpec = isBanner && cfg.bannerBorderStyle && cfg.bannerBorderStyle !== 'Follow Island'
+    ? cfg.bannerBorderColor
+    : cfg.borderColor;
+  switch (style) {
     case 'Off': return null;
     case 'Rainbow': return hslToRgba(((nowMs / 37.5) * spd) % 360, 1.0, 0.56, 1.0);
     case 'Battery': {
@@ -908,7 +923,7 @@ function borderColorRGBA(cfg, nowMs) {
     case 'Pink Pulse': return [1.0, 0.176, 0.333, 0.65 + 0.35 * Math.sin((nowMs / 525) * spd)];
     case 'Emerald': return [0.063, 0.725, 0.506, 1.0];
     case 'Ice Blue': return [0.22, 0.741, 0.973, 1.0];
-    case 'Solid': return parseColor(cfg.borderColor) || 'auto';
+    case 'Solid': return parseColor(colorSpec) || 'auto';
     default: return [0.0, 0.898, 1.0, 1.0];
   }
 }
@@ -959,9 +974,9 @@ function resolveBannerPalette(cfg, borderRGBA) {
   return lightText;
 }
 
-function resolveBorderUIColor(cfg, nowMs) {
+function resolveBorderUIColor(cfg, nowMs, isBanner) {
   const UIColor = cls('UIColor');
-  const rgba = borderColorRGBA(cfg, nowMs);
+  const rgba = borderColorRGBA(cfg, nowMs, isBanner);
   if (!rgba) return { color: null, key: 'none' };
   if (rgba === 'auto') {
     return { color: adaptiveColor || UIColor.whiteColor(), key: 'auto:' + adaptiveColorKey };
@@ -988,10 +1003,11 @@ function applyTwoLayerStyle(outerLayer, innerLayer, cfg, nowMs, radius, isBanner
   const UIColor = cls('UIColor');
   if (!innerLayer) return null;
 
-  const br = resolveBorderUIColor(cfg, nowMs);
+  const bw = isBanner ? cfg.bannerBorderWidth : cfg.borderWidth;
+  const br = resolveBorderUIColor(cfg, nowMs, isBanner);
   const sh = resolveShadowUIColor(cfg, br.color);
   const key = [
-    br.key, sh.key, cfg.borderWidth, cfg.shadowMode,
+    br.key, sh.key, bw, cfg.shadowMode,
     cfg.shadowOpacity.toFixed(2), cfg.glowRadius, cfg.glowIntensity.toFixed(2),
     cfg.shadowOffsetX, cfg.shadowOffsetY, radius,
   ].join('|');
@@ -1012,9 +1028,9 @@ function applyTwoLayerStyle(outerLayer, innerLayer, cfg, nowMs, radius, isBanner
   try { innerLayer.setCornerCurve_('continuous'); } catch (e) {}
 
   const glowInt = clamp(cfg.glowIntensity, 0, 1);
-  if (br.color && cfg.borderWidth > 0) {
+  if (br.color && bw > 0) {
     const bcg = br.color.CGColor();
-    innerLayer.setBorderWidth_(cfg.borderWidth);
+    innerLayer.setBorderWidth_(bw);
     innerLayer.setBorderColor_(bcg);
     const hasGlow = cfg.shadowMode === '3D Dark + Glow' || cfg.shadowMode === 'Neon Border Glow' || cfg.shadowMode === 'Dual 3D + Rim';
     if (hasGlow && cfg.glowRadius > 0 && glowInt > 0.001) {
@@ -1391,12 +1407,14 @@ function isValidIslandRect(r, hostW) {
   return true;
 }
 
-function probeViewRect(v, hostW) {
+function probeViewRect(v, hostW, ignoreHidden) {
   if (!v) return null;
-  try {
-    if (v.isHidden && v.isHidden()) return null;
-    if (v.alpha && Number(v.alpha()) <= 0.01) return null;
-  } catch (e) {}
+  if (!ignoreHidden) {
+    try {
+      if (v.isHidden && v.isHidden()) return null;
+      if (v.alpha && Number(v.alpha()) <= 0.01) return null;
+    } catch (e) {}
+  }
   try {
     const r = v.convertRect_toView_(v.bounds(), null);
     if (isValidIslandRect(r, hostW)) return [Number(r[0]), Number(r[1]), Number(r[2]), Number(r[3])];
@@ -1406,6 +1424,51 @@ function probeViewRect(v, hostW) {
     if (isValidIslandRect(f, hostW)) return [Number(f[0]), Number(f[1]), Number(f[2]), Number(f[3])];
   } catch (e) {}
   return null;
+}
+
+function isTrackedHiddenAperture(v) {
+  for (let i = 0; i < hiddenApertureViews.length; i++) {
+    if (sameRemoteObj(hiddenApertureViews[i].view, v, hiddenApertureViews[i].hash)) return true;
+  }
+  return false;
+}
+
+function restoreHiddenApertureViews() {
+  for (let i = 0; i < hiddenApertureViews.length; i++) {
+    try { hiddenApertureViews[i].view.setHidden_(false); } catch (e) {}
+  }
+  hiddenApertureViews = [];
+}
+
+function enforceStaticIslandMode(cfg, hostW) {
+  if (!isActive || cfg.staticIslandMode === 'Show') {
+    if (hiddenApertureViews.length) restoreHiddenApertureViews();
+    return;
+  }
+  if (typeof views !== 'function') return;
+  const names = ['SBSystemApertureContainerView', '_SBSystemApertureContainerView'];
+  for (let n = 0; n < names.length; n++) {
+    let found = [];
+    try { found = views(names[n]) || []; } catch (e) { found = []; }
+    for (let i = 0; i < found.length; i++) {
+      const v = found[i];
+      if (!v) continue;
+      const r = probeViewRect(v, hostW, true);
+      if (r && !liveIslandRect) liveIslandRect = r;
+      const shouldHide = cfg.staticIslandMode === 'Hide All System' || (r && r[2] <= 165 && r[3] <= 48);
+      if (shouldHide) {
+        if (!isTrackedHiddenAperture(v)) {
+          let h = 0;
+          try { h = v.hash ? Number(v.hash()) : 0; } catch (e) {}
+          hiddenApertureViews.push({ view: v, hash: h });
+          try { whenGone(v, 'setHidden:', 0); } catch (e) {}
+        }
+        try { v.setHidden_(true); } catch (e) {}
+      } else if (isTrackedHiddenAperture(v)) {
+        try { v.setHidden_(false); } catch (e) {}
+      }
+    }
+  }
 }
 
 function detectLiveIslandFrame(hostW, force) {
@@ -1519,7 +1582,7 @@ function layoutBannerCard(cfg, hostW) {
 
 function applyBannerPalette(cfg, nowMs) {
   if (!bannerCard) return;
-  const rawBorder = borderColorRGBA(cfg, nowMs);
+  const rawBorder = borderColorRGBA(cfg, nowMs, true);
   const pal = resolveBannerPalette(cfg, rawBorder);
   const bg = makeColor(pal.bg);
   if (bg) bannerCard.setBackgroundColor_(bg);
@@ -1534,8 +1597,9 @@ function applyBannerPalette(cfg, nowMs) {
 
 function setIdlePillVisible(visible, cfg) {
   const c = cfg || readConfig();
-  if (pillShadowView) pillShadowView.setHidden_(!(visible && c.showIdleFrame));
-  if (!visible) {
+  const hideIdle = c.staticIslandMode !== 'Show';
+  if (pillShadowView) pillShadowView.setHidden_(!(visible && c.showIdleFrame && !hideIdle));
+  if (!visible || hideIdle) {
     if (leftLabel) leftLabel.setHidden_(true);
     if (rightLabel) rightLabel.setHidden_(true);
     if (bottomLabel) bottomLabel.setHidden_(true);
@@ -1796,6 +1860,7 @@ function tick(force) {
 
   keepSceneAlive(nowMs);
   try { overlayWindow.setHidden_(false); } catch (e) {}
+  enforceStaticIslandMode(cfg, hostW);
 
   if (bannerActive) {
     applyBannerPalette(cfg, nowMs);
@@ -1803,6 +1868,11 @@ function tick(force) {
     return;
   }
   if (nativeBannerShowing) return;
+
+  if (cfg.staticIslandMode !== 'Show') {
+    setIdlePillVisible(false, cfg);
+    return;
+  }
 
   const island = resolveIslandRect(cfg, hostW, force);
   const pad = cfg.showIdleFrame && cfg.autoAlign && cfg.borderStyle !== 'Off' && cfg.borderWidth > 0 ? cfg.borderWidth : 0;
@@ -1885,6 +1955,8 @@ if (cls('SBSystemApertureContainerView')) {
       lastLayoutKey = '';
       if (!bannerActive && !nativeBannerShowing) tick(false);
     }
+    const cfg = readConfig();
+    if (cfg.staticIslandMode !== 'Show') enforceStaticIslandMode(cfg, hostW);
   });
 }
 
@@ -2141,6 +2213,7 @@ onSwitch(on => {
     nativeBannerShowing = false;
     longLookActive = false;
     restoreActiveNativeBanner();
+    restoreHiddenApertureViews();
     if (bannerShadowView) try { bannerShadowView.setHidden_(true); } catch (e) {}
     if (pillShadowView) try { pillShadowView.setHidden_(true); } catch (e) {}
     if (overlayWindow) try { overlayWindow.setHidden_(true); } catch (e) {}
@@ -2170,6 +2243,7 @@ if (typeof module !== 'undefined' && module.exports) {
     readConfig,
     resolveIslandRect,
     fallbackIslandRect,
+    enforceStaticIslandMode,
     showIslandBanner,
     hideIslandBanner,
     triggerQuickReplyOnVC,

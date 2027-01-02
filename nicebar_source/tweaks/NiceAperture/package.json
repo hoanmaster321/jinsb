@@ -1,7 +1,7 @@
 {
   "id": "com.hoanmaster321.niceaperture",
   "name": "NiceAperture",
-  "version": "1.2.5",
+  "version": "1.2.6",
   "author": "hoanmaster321",
   "section": "Dynamic Island",
   "description": "Dynamic Island Banner-to-Island notifications with deep customization, 3D shadow & rim glow, tunable spring physics, countdown bar, and Vietnamese + Lunar info pill.",
@@ -40,6 +40,17 @@
       "default": false
     },
     {
+      "key": "staticIslandMode",
+      "title": "Static Dynamic Island",
+      "kind": "choice",
+      "default": "Show",
+      "options": [
+        "Show",
+        "Hide Idle Pill",
+        "Hide All System"
+      ]
+    },
+    {
       "key": "autoAlign",
       "title": "Auto Align Island",
       "kind": "switch",
@@ -72,6 +83,39 @@
       "min": 0.3,
       "max": 1,
       "step": 0.05
+    },
+    {
+      "key": "bannerBorderStyle",
+      "title": "Banner Border Style",
+      "kind": "choice",
+      "default": "Follow Island",
+      "options": [
+        "Follow Island",
+        "Rainbow",
+        "Battery",
+        "Neon Cyan",
+        "VIP Gold",
+        "Pink Pulse",
+        "Emerald",
+        "Ice Blue",
+        "Solid",
+        "Off"
+      ]
+    },
+    {
+      "key": "bannerBorderColor",
+      "title": "Banner Border Color",
+      "kind": "text",
+      "default": "#00E5FF"
+    },
+    {
+      "key": "bannerBorderWidth",
+      "title": "Banner Border Width",
+      "kind": "slider",
+      "default": 2.0,
+      "min": 0,
+      "max": 6,
+      "step": 0.25
     },
     {
       "key": "bannerWidth",
@@ -497,7 +541,7 @@
     },
     {
       "kind": "note",
-      "title": "=== KÍCH THƯỚC, TỰ CĂN VỊ TRÍ & MÃ ĐỊNH DẠNG ===\n• Khung viền Đảo chờ (Idle Island Frame): mặc định Tắt để giữ Đảo bình thường không bị tự thêm viền. Bật lên nếu muốn hiện vòng/khung 3D quanh Đảo.\n• Tự căn vị trí Đảo (Auto Align Island): tự đo khung SBSystemApertureContainerView / safeAreaInsets thực tế (chuẩn 14 Pro / 15 / 16 / 17 Pro Max 440×956, topInset=62 → Y≈14pt). Có thể tinh chỉnh thêm bằng Offset X/Y (-20..80).\n• Mã ngày giờ VN: HH/hh/mm/ss, a (SA/CH), {buoi}, E (T2..CN), EEE (Th 2..CN), EEEE (Thứ Hai..Chủ Nhật), dd/MM/MMM/MMMM/yy/yyyy.\n• Lịch Âm VN (UTC+7): {am}/{lunar} (24/11), {amfull} (24/11 ÂL), {ammung} (Mùng 1..10), {amngay}/{ld}, {amthang}/{lm}, {amnam}/{canchi} (Bính Ngọ).\n• Biến: {bat} (85%), {batnum} (85), {chg} (⚡), {temp} (Mát/Ấm/Nóng/Rất nóng), {net}/{up}/{down} (khi chạy Stay without jinsb)."
+      "title": "=== KÍCH THƯỚC, TỰ CĂN VỊ TRÍ & MÃ ĐỊNH DẠNG ===\n• Viền thông báo (Banner Border Style/Color/Width): tùy chỉnh riêng kiểu viền, màu và độ dày cho khung thông báo (mặc định Follow Island = theo viền Đảo).\n• Dynamic Island chờ (cứng) (Static Dynamic Island): Show (hiện bình thường), Hide Idle Pill (ẩn Đảo tĩnh khi rảnh nhưng vẫn giữ Live Activity & thông báo Đảo), Hide All System (ẩn toàn bộ Đảo hệ thống nhưng thông báo Dynamic Island vẫn bật bình thường).\n• Khung viền Đảo chờ (Idle Island Frame): mặc định Tắt để giữ Đảo bình thường không bị tự thêm viền.\n• Tự căn vị trí Đảo (Auto Align Island): tự đo khung SBSystemApertureContainerView / safeAreaInsets thực tế (chuẩn 14 Pro / 15 / 16 / 17 Pro Max 440×956, topInset=62 → Y≈14pt). Tinh chỉnh thêm bằng Offset X/Y (-20..80).\n• Mã ngày giờ VN: HH/hh/mm/ss, a (SA/CH), {buoi}, E (T2..CN), EEE (Th 2..CN), EEEE (Thứ Hai..Chủ Nhật), dd/MM/MMM/MMMM/yy/yyyy.\n• Lịch Âm VN (UTC+7): {am}/{lunar} (24/11), {amfull} (24/11 ÂL), {ammung} (Mùng 1..10), {amngay}/{ld}, {amthang}/{lm}, {amnam}/{canchi} (Bính Ngọ).\n• Biến: {bat} (85%), {batnum} (85), {chg} (⚡), {temp} (Mát/Ấm/Nóng/Rất nóng), {net}/{up}/{down} (khi chạy Stay without jinsb)."
     }
   ]
 }
