@@ -262,7 +262,7 @@ static void loadConfig(void) {
     sCfg.hasBgColor = prefs_parse_color(bgHex, &sCfg.bgR, &sCfg.bgG, &sCfg.bgB, &dummyA);
     sCfg.bannerBgAlpha = naPrefDouble("bannerBgAlpha", 0.95, 0.3, 1.0);
     sCfg.bannerWidth = naPrefDouble("bannerWidth", 340, 220, 390);
-    sCfg.bannerHeight = naPrefDouble("bannerHeight", 108, 64, 160);
+    sCfg.bannerHeight = naPrefDouble("bannerHeight", 74, 54, 160);
     sCfg.bannerRadius = naPrefDouble("bannerRadius", 32, 12, 48);
     sCfg.bannerTopOffset = naPrefDouble("bannerTopOffset", 10, 0, 60);
     sCfg.bannerIconSize = naPrefDouble("bannerIconSize", 38, 24, 52);
@@ -271,14 +271,14 @@ static void loadConfig(void) {
     sCfg.bannerBodySize = naPrefDouble("bannerBodySize", 11.5, 9, 16);
     sCfg.bannerMaxLines = (NSInteger)llround(naPrefDouble("bannerMaxLines", 2, 1, 4));
     sCfg.bannerTextOffsetX = naPrefDouble("bannerTextOffsetX", 0, -40, 60);
-    sCfg.bannerTextOffsetY = naPrefDouble("bannerTextOffsetY", 0, -40, 40);
+    sCfg.bannerTextOffsetY = naPrefDouble("bannerTextOffsetY", 0, -40, 80);
     switch (rl_pref_choice("NiceAperture", "bannerTextAlign")) {
         case 1: sCfg.bannerTextAlign = NSTextAlignmentCenter; break;
         case 2: sCfg.bannerTextAlign = NSTextAlignmentRight; break;
         default: sCfg.bannerTextAlign = NSTextAlignmentLeft; break;
     }
     sCfg.bannerLineGap = naPrefDouble("bannerLineGap", 2, -4, 16);
-    sCfg.bannerIconOffsetY = naPrefDouble("bannerIconOffsetY", 0, -40, 40);
+    sCfg.bannerIconOffsetY = naPrefDouble("bannerIconOffsetY", 0, -40, 80);
     sCfg.bannerDuration = naPrefDouble("bannerDuration", 4.5, 1.5, 12.0);
     sCfg.bannerShowProgress = naPrefBool("bannerShowProgress", YES);
 
@@ -920,29 +920,18 @@ static void setIdlePillVisible(BOOL visible) {
 
 static CGRect layoutBannerCard(CGFloat hostW) {
     if (!sBannerShadow || !sBannerCard) return CGRectZero;
-    CGRect island = naResolveIslandRect(hostW, NO);
     CGFloat sc = sCfg.elevationScale > 0.5 ? sCfg.elevationScale : 1.0;
     CGFloat bw = MIN(sCfg.bannerWidth * sc, hostW - 16.0);
+    CGFloat bh = round(sCfg.bannerHeight * sc);
     CGFloat bx = (hostW - bw) / 2.0 + sCfg.offsetX;
-    CGFloat by = sCfg.autoAlign
-        ? MAX(sCfg.bannerTopOffset + sCfg.offsetY, island.origin.y - 2.0)
-        : sCfg.bannerTopOffset + sCfg.offsetY;
-
-    CGFloat cutoutClearance = MAX(0.0, (island.origin.y + island.size.height + 5.0) - by);
-    CGFloat contentTop = cutoutClearance > 0.0 ? cutoutClearance : 10.0;
-    CGFloat titleH = ceil(sCfg.bannerTitleSize * 1.35);
-    CGFloat bodyEstH = ceil(sCfg.bannerBodySize * 1.3 * MIN(sCfg.bannerMaxLines, 2));
-    CGFloat iconSize = sCfg.bannerIconSize;
-    CGFloat contentH = MAX(iconSize, titleH + bodyEstH + 3.0);
-    CGFloat bottomPad = sCfg.bannerShowProgress ? 16.0 : 12.0;
-    CGFloat bh = MAX(round(sCfg.bannerHeight * sc), ceil(contentTop + contentH + bottomPad));
+    CGFloat by = sCfg.bannerTopOffset + sCfg.offsetY;
 
     sBannerShadow.frame = CGRectMake(bx, by, bw, bh);
     sBannerCard.frame = CGRectMake(0, 0, bw, bh);
 
-    CGFloat availH = bh - contentTop - bottomPad;
+    CGFloat iconSize = MIN(sCfg.bannerIconSize, MAX(20.0, bh - 16.0));
     CGFloat iconX = 14.0;
-    CGFloat iconY = contentTop + MAX(0.0, (availH - iconSize) / 2.0) + sCfg.bannerIconOffsetY;
+    CGFloat iconY = (bh - iconSize) / 2.0 + sCfg.bannerIconOffsetY;
     CGFloat iconR = MIN(sCfg.bannerIconRadius, iconSize / 2.0);
     sBannerIconView.frame = CGRectMake(iconX, iconY, iconSize, iconSize);
     sBannerIconView.layer.cornerRadius = iconR;
@@ -959,18 +948,20 @@ static CGRect layoutBannerCard(CGFloat hostW) {
     CGFloat textX = naClamp(baseTextX + sCfg.bannerTextOffsetX, 12.0, MAX(12.0, bw - 80.0));
     CGFloat timeW = 42.0;
     CGFloat titleW = MAX(48.0, bw - textX - timeW - 18.0);
+    CGFloat titleH = ceil(sCfg.bannerTitleSize * 1.35);
+    CGFloat bodyEstH = ceil(sCfg.bannerBodySize * 1.25 * MIN(sCfg.bannerMaxLines, 2));
     CGFloat lineGap = sCfg.bannerLineGap;
-    CGFloat textBlockH = titleH + lineGap + bodyEstH;
-    CGFloat textTopY = contentTop + MAX(0.0, (availH - textBlockH) / 2.0) + sCfg.bannerTextOffsetY;
+    CGFloat baseTopY = MAX(8.0, (bh - (titleH + lineGap + bodyEstH)) / 2.0 - (sCfg.bannerShowProgress ? 2.0 : 0.0));
+    CGFloat textTopY = baseTopY + sCfg.bannerTextOffsetY;
     CGFloat bodyY = textTopY + titleH + lineGap;
 
     sBannerTitle.frame = CGRectMake(textX, textTopY, titleW, titleH);
     sBannerTime.frame = CGRectMake(bw - timeW - 16.0, textTopY + 2.0, timeW, 14.0);
-    sBannerBody.frame = CGRectMake(textX, bodyY, MAX(48.0, bw - textX - 18.0), MAX(18.0, bh - bottomPad - bodyY));
+    sBannerBody.frame = CGRectMake(textX, bodyY, MAX(48.0, bw - textX - 18.0), MAX(18.0, bh - bodyY - (sCfg.bannerShowProgress ? 7.0 : 5.0)));
 
     CGFloat px = MIN(sCfg.bannerRadius * 0.6, 22.0);
     CGFloat pw = MAX(20.0, bw - px * 2.0);
-    sBannerProgress.frame = CGRectMake(px, bh - 7.5, pw, 2.5);
+    sBannerProgress.frame = CGRectMake(px, bh - 5.5, pw, 2.5);
     return CGRectMake(bx, by, bw, bh);
 }
 

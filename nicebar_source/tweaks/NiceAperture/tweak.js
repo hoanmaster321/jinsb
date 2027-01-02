@@ -1,4 +1,4 @@
-// NiceAperture 1.2.4 - Dynamic Island Banner-to-Island notifications with native touch & Quick Reply,
+// NiceAperture 1.2.5 - Dynamic Island Banner-to-Island notifications with native touch & Quick Reply,
 // cutout-safe banner layout, flicker-free single-layer collapse, optional idle frame,
 // 3D shadow & rim glow, tunable CoreAnimation spring physics, countdown bar, and Vietnamese + Lunar info pill.
 // Compatible with both Script.m (in-app JS) and resident.js (Stay without jinsb).
@@ -458,7 +458,7 @@ function readConfig() {
     springDamping: numPref('springDamping', 17, 8, 40),
     elevationScale: numPref('elevationScale', 1.0, 0.95, 1.1),
     bannerWidth: numPref('bannerWidth', 340, 220, 390),
-    bannerHeight: numPref('bannerHeight', 108, 64, 160),
+    bannerHeight: numPref('bannerHeight', 74, 54, 160),
     bannerRadius: numPref('bannerRadius', 32, 12, 48),
     bannerTopOffset: numPref('bannerTopOffset', 10, 0, 60),
     bannerIconSize: numPref('bannerIconSize', 38, 24, 52),
@@ -467,13 +467,13 @@ function readConfig() {
     bannerBodySize: numPref('bannerBodySize', 11.5, 9, 16),
     bannerMaxLines: Math.round(numPref('bannerMaxLines', 2, 1, 4)),
     bannerTextOffsetX: numPref('bannerTextOffsetX', 0, -40, 60),
-    bannerTextOffsetY: numPref('bannerTextOffsetY', 0, -40, 40),
+    bannerTextOffsetY: numPref('bannerTextOffsetY', 0, -40, 80),
     bannerTextAlign: (() => {
       const a = String(pref('bannerTextAlign') || 'Left');
       return a === 'Center' || a === 'Right' ? a : 'Left';
     })(),
     bannerLineGap: numPref('bannerLineGap', 2, -4, 16),
-    bannerIconOffsetY: numPref('bannerIconOffsetY', 0, -40, 40),
+    bannerIconOffsetY: numPref('bannerIconOffsetY', 0, -40, 80),
     bannerDuration: numPref('bannerDuration', 4.5, 1.5, 12),
     bannerShowProgress: pref('bannerShowProgress') === null || pref('bannerShowProgress') === undefined ? true : Boolean(pref('bannerShowProgress')),
     shadowMode,
@@ -1462,29 +1462,18 @@ function resolveIslandRect(cfg, hostW, forceProbe) {
 
 function layoutBannerCard(cfg, hostW) {
   if (!bannerShadowView || !bannerCard) return null;
-  const island = resolveIslandRect(cfg, hostW, false);
   const sc = cfg.elevationScale || 1.0;
   const bw = Math.min(cfg.bannerWidth * sc, hostW - 16);
+  const bh = Math.round(cfg.bannerHeight * sc);
   const bx = (hostW - bw) / 2 + cfg.offsetX;
-  const by = cfg.autoAlign
-    ? Math.max(cfg.bannerTopOffset + cfg.offsetY, island[1] - 2.0)
-    : cfg.bannerTopOffset + cfg.offsetY;
-
-  const cutoutClearance = Math.max(0, (island[1] + island[3] + 5.0) - by);
-  const contentTop = cutoutClearance > 0 ? cutoutClearance : 10.0;
-  const titleH = Math.ceil(cfg.bannerTitleSize * 1.35);
-  const bodyEstH = Math.ceil(cfg.bannerBodySize * 1.3 * Math.min(cfg.bannerMaxLines, 2));
-  const iconSize = cfg.bannerIconSize;
-  const contentH = Math.max(iconSize, titleH + bodyEstH + 3);
-  const bottomPad = cfg.bannerShowProgress ? 16 : 12;
-  const bh = Math.max(Math.round(cfg.bannerHeight * sc), Math.ceil(contentTop + contentH + bottomPad));
+  const by = cfg.bannerTopOffset + cfg.offsetY;
 
   bannerShadowView.setFrame_([bx, by, bw, bh]);
   bannerCard.setFrame_([0, 0, bw, bh]);
 
-  const availH = bh - contentTop - bottomPad;
+  const iconSize = Math.min(cfg.bannerIconSize, Math.max(20, bh - 16));
   const iconX = 14;
-  const iconY = contentTop + Math.max(0, (availH - iconSize) / 2) + cfg.bannerIconOffsetY;
+  const iconY = (bh - iconSize) / 2 + cfg.bannerIconOffsetY;
   if (bannerIconView) {
     bannerIconView.setFrame_([iconX, iconY, iconSize, iconSize]);
     bannerIconView.layer().setCornerRadius_(Math.min(cfg.bannerIconRadius, iconSize / 2));
@@ -1509,19 +1498,21 @@ function layoutBannerCard(cfg, hostW) {
   const textX = clamp(baseTextX + cfg.bannerTextOffsetX, 12, Math.max(12, bw - 80));
   const timeW = 42;
   const titleW = Math.max(48, bw - textX - timeW - 18);
+  const titleH = Math.ceil(cfg.bannerTitleSize * 1.35);
+  const bodyEstH = Math.ceil(cfg.bannerBodySize * 1.25 * Math.min(cfg.bannerMaxLines, 2));
   const lineGap = cfg.bannerLineGap;
-  const textBlockH = titleH + lineGap + bodyEstH;
-  const textTopY = contentTop + Math.max(0, (availH - textBlockH) / 2) + cfg.bannerTextOffsetY;
+  const baseTopY = Math.max(8, (bh - (titleH + lineGap + bodyEstH)) / 2 - (cfg.bannerShowProgress ? 2 : 0));
+  const textTopY = baseTopY + cfg.bannerTextOffsetY;
   const bodyY = textTopY + titleH + lineGap;
 
   bannerTitleLabel.setFrame_([textX, textTopY, titleW, titleH]);
   bannerTimeLabel.setFrame_([bw - timeW - 16, textTopY + 2, timeW, 14]);
-  bannerBodyLabel.setFrame_([textX, bodyY, Math.max(48, bw - textX - 18), Math.max(18, bh - bottomPad - bodyY)]);
+  bannerBodyLabel.setFrame_([textX, bodyY, Math.max(48, bw - textX - 18), Math.max(18, bh - bodyY - (cfg.bannerShowProgress ? 7 : 5))]);
 
   if (bannerProgressView) {
     const px = Math.min(cfg.bannerRadius * 0.6, 22);
     const pw = Math.max(20, bw - px * 2);
-    bannerProgressView.setFrame_([px, bh - 7.5, pw, 2.5]);
+    bannerProgressView.setFrame_([px, bh - 5.5, pw, 2.5]);
   }
   return [bx, by, bw, bh];
 }

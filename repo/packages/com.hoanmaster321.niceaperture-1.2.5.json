@@ -1,0 +1,504 @@
+{
+ "id": "com.hoanmaster321.niceaperture",
+ "name": "NiceAperture",
+ "version": "1.2.5",
+ "author": "hoanmaster321",
+ "description": "Dynamic Island Banner-to-Island notifications with deep customization, 3D shadow & rim glow, tunable spring physics, countdown bar, and Vietnamese + Lunar info pill.",
+ "section": "Dynamic Island",
+ "prefs": [
+  {
+   "key": "bannerMode",
+   "title": "Banner to Island",
+   "kind": "choice",
+   "default": "Island Capsule",
+   "options": [
+    "Island Capsule",
+    "Morph Native",
+    "Off"
+   ]
+  },
+  {
+   "key": "bannerTapAction",
+   "title": "Banner Tap Action",
+   "kind": "choice",
+   "default": "Quick Reply",
+   "options": [
+    "Quick Reply",
+    "Open App"
+   ]
+  },
+  {
+   "key": "testBanner",
+   "title": "Test Island Banner",
+   "kind": "switch",
+   "default": false
+  },
+  {
+   "key": "showIdleFrame",
+   "title": "Idle Island Frame",
+   "kind": "switch",
+   "default": false
+  },
+  {
+   "key": "autoAlign",
+   "title": "Auto Align Island",
+   "kind": "switch",
+   "default": true
+  },
+  {
+   "key": "bannerBgStyle",
+   "title": "Banner Style",
+   "kind": "choice",
+   "default": "OLED Black",
+   "options": [
+    "OLED Black",
+    "Dark Glass",
+    "Light Glass",
+    "Tinted Border",
+    "Custom"
+   ]
+  },
+  {
+   "key": "bannerBgColor",
+   "title": "Banner Background",
+   "kind": "text",
+   "default": "#0D0D12"
+  },
+  {
+   "key": "bannerBgAlpha",
+   "title": "Banner Opacity",
+   "kind": "slider",
+   "default": 0.95,
+   "min": 0.3,
+   "max": 1,
+   "step": 0.05
+  },
+  {
+   "key": "bannerWidth",
+   "title": "Banner Width",
+   "kind": "slider",
+   "default": 340,
+   "min": 220,
+   "max": 390,
+   "step": 2
+  },
+  {
+   "key": "bannerHeight",
+   "title": "Banner Height",
+   "kind": "slider",
+   "default": 74,
+   "min": 54,
+   "max": 160,
+   "step": 2
+  },
+  {
+   "key": "bannerRadius",
+   "title": "Banner Corner Radius",
+   "kind": "slider",
+   "default": 32,
+   "min": 12,
+   "max": 48,
+   "step": 1
+  },
+  {
+   "key": "bannerTopOffset",
+   "title": "Banner Top Offset",
+   "kind": "slider",
+   "default": 10,
+   "min": 0,
+   "max": 60,
+   "step": 1
+  },
+  {
+   "key": "bannerIconSize",
+   "title": "Icon Size",
+   "kind": "slider",
+   "default": 38,
+   "min": 24,
+   "max": 52,
+   "step": 1
+  },
+  {
+   "key": "bannerIconRadius",
+   "title": "Icon Corner Radius",
+   "kind": "slider",
+   "default": 11,
+   "min": 4,
+   "max": 26,
+   "step": 1
+  },
+  {
+   "key": "bannerTitleSize",
+   "title": "Title Font Size",
+   "kind": "slider",
+   "default": 13,
+   "min": 10,
+   "max": 18,
+   "step": 0.5
+  },
+  {
+   "key": "bannerBodySize",
+   "title": "Body Font Size",
+   "kind": "slider",
+   "default": 11.5,
+   "min": 9,
+   "max": 16,
+   "step": 0.5
+  },
+  {
+   "key": "bannerMaxLines",
+   "title": "Body Max Lines",
+   "kind": "slider",
+   "default": 2,
+   "min": 1,
+   "max": 4,
+   "step": 1
+  },
+  {
+   "key": "bannerTextOffsetX",
+   "title": "Banner Text Offset X",
+   "kind": "slider",
+   "default": 0,
+   "min": -40,
+   "max": 60,
+   "step": 1
+  },
+  {
+   "key": "bannerTextOffsetY",
+   "title": "Banner Text Offset Y",
+   "kind": "slider",
+   "default": 0,
+   "min": -40,
+   "max": 80,
+   "step": 1
+  },
+  {
+   "key": "bannerTextAlign",
+   "title": "Banner Text Alignment",
+   "kind": "choice",
+   "default": "Left",
+   "options": [
+    "Left",
+    "Center",
+    "Right"
+   ]
+  },
+  {
+   "key": "bannerLineGap",
+   "title": "Title–Body Spacing",
+   "kind": "slider",
+   "default": 2,
+   "min": -4,
+   "max": 16,
+   "step": 0.5
+  },
+  {
+   "key": "bannerIconOffsetY",
+   "title": "Icon Offset Y",
+   "kind": "slider",
+   "default": 0,
+   "min": -40,
+   "max": 80,
+   "step": 1
+  },
+  {
+   "key": "bannerDuration",
+   "title": "Banner Duration (s)",
+   "kind": "slider",
+   "default": 4.5,
+   "min": 1.5,
+   "max": 12,
+   "step": 0.5
+  },
+  {
+   "key": "bannerShowProgress",
+   "title": "Countdown Bar",
+   "kind": "switch",
+   "default": true
+  },
+  {
+   "key": "bannerAnim",
+   "title": "Expand Animation",
+   "kind": "choice",
+   "default": "Spring Bounce",
+   "options": [
+    "Spring Bounce",
+    "Snappy Pop",
+    "Elastic Jelly",
+    "Smooth Ease",
+    "Zoom Expand",
+    "Slide Drop",
+    "Off"
+   ]
+  },
+  {
+   "key": "animSpeed",
+   "title": "Animation Speed (s)",
+   "kind": "slider",
+   "default": 0.45,
+   "min": 0.15,
+   "max": 1.2,
+   "step": 0.05
+  },
+  {
+   "key": "springStiffness",
+   "title": "Spring Stiffness",
+   "kind": "slider",
+   "default": 260,
+   "min": 100,
+   "max": 600,
+   "step": 10
+  },
+  {
+   "key": "springDamping",
+   "title": "Spring Damping",
+   "kind": "slider",
+   "default": 17,
+   "min": 8,
+   "max": 40,
+   "step": 1
+  },
+  {
+   "key": "elevationScale",
+   "title": "3D Pop Scale",
+   "kind": "slider",
+   "default": 1.0,
+   "min": 0.95,
+   "max": 1.1,
+   "step": 0.01
+  },
+  {
+   "key": "shadowMode",
+   "title": "3D Shadow Mode",
+   "kind": "choice",
+   "default": "3D Dark + Glow",
+   "options": [
+    "3D Dark + Glow",
+    "3D Black Shadow",
+    "Neon Border Glow",
+    "Dual 3D + Rim",
+    "Custom Color",
+    "Off"
+   ]
+  },
+  {
+   "key": "shadowColor",
+   "title": "Shadow Color",
+   "kind": "text",
+   "default": "#000000"
+  },
+  {
+   "key": "shadowOpacity",
+   "title": "Shadow Opacity",
+   "kind": "slider",
+   "default": 0.78,
+   "min": 0,
+   "max": 1,
+   "step": 0.05
+  },
+  {
+   "key": "glowRadius",
+   "title": "Shadow / Glow Radius",
+   "kind": "slider",
+   "default": 14,
+   "min": 0,
+   "max": 36,
+   "step": 1
+  },
+  {
+   "key": "glowIntensity",
+   "title": "Glow Intensity",
+   "kind": "slider",
+   "default": 0.75,
+   "min": 0,
+   "max": 1,
+   "step": 0.05
+  },
+  {
+   "key": "shadowOffsetX",
+   "title": "3D Shadow Offset X",
+   "kind": "slider",
+   "default": 0,
+   "min": -16,
+   "max": 16,
+   "step": 1
+  },
+  {
+   "key": "shadowOffsetY",
+   "title": "3D Shadow Depth (Y)",
+   "kind": "slider",
+   "default": 8,
+   "min": -12,
+   "max": 28,
+   "step": 1
+  },
+  {
+   "key": "preset",
+   "title": "Template",
+   "kind": "choice",
+   "default": "Rainbow Ring",
+   "options": [
+    "Use Custom",
+    "Rainbow Ring",
+    "Battery Ring",
+    "VIP Gold",
+    "Lịch Âm Island",
+    "Clock + Lunar",
+    "Neon Cyber",
+    "Minimal Glow"
+   ]
+  },
+  {
+   "key": "borderStyle",
+   "title": "Border Style",
+   "kind": "choice",
+   "default": "Rainbow",
+   "options": [
+    "Rainbow",
+    "Battery",
+    "Neon Cyan",
+    "VIP Gold",
+    "Pink Pulse",
+    "Emerald",
+    "Ice Blue",
+    "Solid",
+    "Off"
+   ]
+  },
+  {
+   "key": "borderColor",
+   "title": "Border Color",
+   "kind": "text",
+   "default": "#00E5FF"
+  },
+  {
+   "key": "borderWidth",
+   "title": "Border Width",
+   "kind": "slider",
+   "default": 2.0,
+   "min": 0,
+   "max": 6,
+   "step": 0.25
+  },
+  {
+   "key": "rainbowSpeed",
+   "title": "Rainbow Speed",
+   "kind": "slider",
+   "default": 1.5,
+   "min": 0.5,
+   "max": 5.0,
+   "step": 0.25
+  },
+  {
+   "key": "pillBgAlpha",
+   "title": "Pill Background",
+   "kind": "slider",
+   "default": 0,
+   "min": 0,
+   "max": 1,
+   "step": 0.05
+  },
+  {
+   "key": "width",
+   "title": "Island Width",
+   "kind": "slider",
+   "default": 126,
+   "min": 90,
+   "max": 300,
+   "step": 1
+  },
+  {
+   "key": "height",
+   "title": "Island Height",
+   "kind": "slider",
+   "default": 37,
+   "min": 22,
+   "max": 64,
+   "step": 1
+  },
+  {
+   "key": "pillTopY",
+   "title": "Pill Top Y",
+   "kind": "slider",
+   "default": 11,
+   "min": 0,
+   "max": 50,
+   "step": 1
+  },
+  {
+   "key": "offsetX",
+   "title": "Offset X",
+   "kind": "slider",
+   "default": 0,
+   "min": -80,
+   "max": 80,
+   "step": 1
+  },
+  {
+   "key": "offsetY",
+   "title": "Offset Y",
+   "kind": "slider",
+   "default": 0,
+   "min": -20,
+   "max": 80,
+   "step": 0.5
+  },
+  {
+   "key": "leftText",
+   "title": "Left Badge",
+   "kind": "text",
+   "default": ""
+  },
+  {
+   "key": "rightText",
+   "title": "Right Badge",
+   "kind": "text",
+   "default": ""
+  },
+  {
+   "key": "bottomText",
+   "title": "Bottom Code",
+   "kind": "text",
+   "multiline": true,
+   "default": ""
+  },
+  {
+   "key": "fontSize",
+   "title": "Font Size",
+   "kind": "slider",
+   "default": 10,
+   "min": 7,
+   "max": 16,
+   "step": 0.5
+  },
+  {
+   "key": "hideLandscape",
+   "title": "Hide in Landscape",
+   "kind": "switch",
+   "default": true
+  },
+  {
+   "key": "lang",
+   "title": "Language",
+   "kind": "choice",
+   "default": "Vietnamese",
+   "options": [
+    "Vietnamese",
+    "English"
+   ]
+  },
+  {
+   "kind": "note",
+   "title": "=== BANNER TO ISLAND (BIẾN THÔNG BÁO THÀNH ĐẢO) ===\n• Island Capsule: Ẩn khung thông báo chữ nhật rời (giữ nguyên vùng chạm gốc của iOS), bung trực tiếp viên thuốc thành thẻ Dynamic Island bo tròn kèm icon app, thanh đếm ngược & hiệu ứng 3D.\n• Chạm vào thông báo (Banner Tap Action): chọn Mở trả lời nhanh (Quick Reply) hoặc Mở ứng dụng (Open App). Vuốt xuống / nhấn giữ để trả lời nhanh gốc của iOS, vuốt lên để đóng ngay.\n• Morph Native: Biến trực tiếp biểu ngữ thông báo gốc của iOS ôm sát Đảo (giữ nguyên chạm mở / vuốt / trả lời nhanh).\n• Banner Style: OLED Black, Dark Glass, Light Glass, Tinted Border (pha màu viền) hoặc Custom (tự chọn màu nền & độ trong suốt, tự đảo màu chữ sáng/tối).\n• Gạt Test Island Banner (Tắt → Bật) để xem thử hiệu ứng bung & đổ bóng 3D ngay lập tức."
+  },
+  {
+   "kind": "note",
+   "title": "=== HOẠT ẢNH LÒ XO & ĐỔ BÓNG 3D ===\n• Expand Animation: Spring Bounce (nảy mượt), Snappy Pop (bật nhanh), Elastic Jelly (dẻo rung), Smooth Ease (êm), Zoom Expand (phóng từ tâm), Slide Drop (trượt rơi từ trên), Off.\n• Tinh chỉnh Spring Stiffness (độ cứng 100–600), Spring Damping (độ hãm 8–40), Animation Speed (s), 3D Pop Scale (0.95–1.10).\n• 3D Shadow Mode: 3D Dark + Glow, 3D Black Shadow, Neon Border Glow, Dual 3D + Rim (bóng 3D đen + hào quang viền mạnh), Custom Color, Off.\n• Điều chỉnh riêng Shadow Offset X/Y, Shadow Opacity, Shadow/Glow Radius và Glow Intensity."
+  },
+  {
+   "kind": "note",
+   "title": "=== KÍCH THƯỚC, TỰ CĂN VỊ TRÍ & MÃ ĐỊNH DẠNG ===\n• Khung viền Đảo chờ (Idle Island Frame): mặc định Tắt để giữ Đảo bình thường không bị tự thêm viền. Bật lên nếu muốn hiện vòng/khung 3D quanh Đảo.\n• Tự căn vị trí Đảo (Auto Align Island): tự đo khung SBSystemApertureContainerView / safeAreaInsets thực tế (chuẩn 14 Pro / 15 / 16 / 17 Pro Max 440×956, topInset=62 → Y≈14pt). Có thể tinh chỉnh thêm bằng Offset X/Y (-20..80).\n• Mã ngày giờ VN: HH/hh/mm/ss, a (SA/CH), {buoi}, E (T2..CN), EEE (Th 2..CN), EEEE (Thứ Hai..Chủ Nhật), dd/MM/MMM/MMMM/yy/yyyy.\n• Lịch Âm VN (UTC+7): {am}/{lunar} (24/11), {amfull} (24/11 ÂL), {ammung} (Mùng 1..10), {amngay}/{ld}, {amthang}/{lm}, {amnam}/{canchi} (Bính Ngọ).\n• Biến: {bat} (85%), {batnum} (85), {chg} (⚡), {temp} (Mát/Ấm/Nóng/Rất nóng), {net}/{up}/{down} (khi chạy Stay without jinsb)."
+  }
+ ],
+ "script": "// NiceAperture 1.2.5 - Dynamic Island Banner-to-Island notifications with native touch & Quick Reply,\n// cutout-safe banner layout, flicker-free single-layer collapse, optional idle frame,\n// 3D shadow & rim glow, tunable CoreAnimation spring physics, countdown bar, and Vietnamese + Lunar info pill.\n// Compatible with both Script.m (in-app JS) and resident.js (Stay without jinsb).\n\nconst PRESETS = {\n  'Rainbow Ring': {\n    borderStyle: 'Rainbow',\n    borderWidth: 2,\n    leftText: '',\n    rightText: '',\n    bottomText: '',\n  },\n  'Battery Ring': {\n    borderStyle: 'Battery',\n    borderWidth: 2,\n    leftText: '',\n    rightText: '(text={bat}{chg},size=10,bold=1)',\n    bottomText: '',\n  },\n  'VIP Gold': {\n    borderStyle: 'VIP Gold',\n    borderWidth: 2,\n    leftText: '(text=\"★ VIP\",size=9.5,color=#FFD700,bold=1)',\n    rightText: '(text={bat}{chg},size=9.5,color=#FFD700,bold=1)',\n    bottomText: '',\n  },\n  'Lịch Âm Island': {\n    borderStyle: 'Neon Cyan',\n    borderWidth: 2,\n    leftText: '(text={am},size=9.5,color=#FFD700,bold=1)',\n    rightText: '(text={bat}{chg},size=9.5,color=#34C759,bold=1)',\n    bottomText: '(text=E dd/MM · {amfull},size=9,bold=1)',\n  },\n  'Clock + Lunar': {\n    borderStyle: 'Rainbow',\n    borderWidth: 2,\n    leftText: '',\n    rightText: '',\n    bottomText: '(text=HH:mm,size=11,bold=1)(text=\" · \",size=9,alpha=0.7)(text=E dd/MM · {am},size=9.5)',\n  },\n  'Neon Cyber': {\n    borderStyle: 'Pink Pulse',\n    borderWidth: 2,\n    leftText: '',\n    rightText: '',\n    bottomText: '(text=HH:mm:ss,size=10.5,color=#00E5FF,bold=1)(text=\" · \",size=9)(text={bat}{chg},size=9.5,color=#FF2D55,bold=1)',\n  },\n  'Minimal Glow': {\n    borderStyle: 'Solid',\n    borderColor: 'auto',\n    borderWidth: 1.5,\n    leftText: '',\n    rightText: '',\n    bottomText: '',\n  },\n};\n\nconst WEIGHT_MAP = {\n  ultralight: -0.8,\n  thin: -0.6,\n  light: -0.4,\n  regular: 0.0,\n  normal: 0.0,\n  medium: 0.23,\n  semibold: 0.3,\n  demibold: 0.3,\n  bold: 0.4,\n  heavy: 0.56,\n  extrabold: 0.56,\n  black: 0.62,\n};\n\nconst NAMED_COLORS = {\n  white: [1, 1, 1, 1],\n  black: [0, 0, 0, 1],\n  red: [1, 0.231, 0.188, 1],\n  green: [0.204, 0.78, 0.349, 1],\n  blue: [0, 0.478, 1, 1],\n  orange: [1, 0.584, 0, 1],\n  yellow: [1, 0.8, 0, 1],\n  gold: [1, 0.843, 0, 1],\n  cyan: [0, 0.898, 1, 1],\n  purple: [0.686, 0.322, 0.871, 1],\n  pink: [1, 0.176, 0.333, 1],\n  gray: [0.557, 0.557, 0.576, 1],\n  grey: [0.557, 0.557, 0.576, 1],\n  silver: [0.78, 0.78, 0.8, 1],\n  clear: [0, 0, 0, 0],\n};\n\nconst DIRECTIVE_KEYS = new Set([\n  'text', 't', 'txt',\n  'raw', 'r',\n  'size', 'sz', 's',\n  'color', 'c', 'fg',\n  'bgcolor', 'bg',\n  'bold', 'b',\n  'italic', 'i',\n  'weight', 'w',\n  'y', 'dy', 'offset', 'baseline',\n  'alpha', 'a',\n  'kern', 'spacing',\n]);\n\nconst SHORT_WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];\nconst LONG_WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];\nconst SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];\nconst LONG_MONTHS = [\n  'January', 'February', 'March', 'April', 'May', 'June',\n  'July', 'August', 'September', 'October', 'November', 'December',\n];\n\nconst VI_WEEKDAYS_SHORT = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];\nconst VI_WEEKDAYS_MED = ['CN', 'Th 2', 'Th 3', 'Th 4', 'Th 5', 'Th 6', 'Th 7'];\nconst VI_WEEKDAYS_LONG = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];\nconst VI_MONTHS_SHORT = ['Th1', 'Th2', 'Th3', 'Th4', 'Th5', 'Th6', 'Th7', 'Th8', 'Th9', 'Th10', 'Th11', 'Th12'];\nconst VI_MONTHS_LONG = [\n  'Tháng 1', 'Tháng 2', 'Tháng 3', 'Tháng 4', 'Tháng 5', 'Tháng 6',\n  'Tháng 7', 'Tháng 8', 'Tháng 9', 'Tháng 10', 'Tháng 11', 'Tháng 12',\n];\nconst VI_THERMAL = ['Mát', 'Ấm', 'Nóng', 'Rất nóng'];\nconst EN_THERMAL = ['Cool', 'Fair', 'Warm', 'Hot'];\nconst VI_CAN = ['Giáp', 'Ất', 'Bính', 'Đinh', 'Mậu', 'Kỷ', 'Canh', 'Tân', 'Nhâm', 'Quý'];\nconst VI_CHI = ['Tý', 'Sửu', 'Dần', 'Mão', 'Thìn', 'Tỵ', 'Ngọ', 'Mùi', 'Thân', 'Dậu', 'Tuất', 'Hợi'];\n\nconst MIN_FONT_SIZE = 5;\nconst TOKEN_CACHE_MS = 10000;\n\nlet isActive = true;\nlet overlayWindow = null;\nlet overlayVC = null;\nlet pillShadowView = null;\nlet pillView = null;\nlet leftLabel = null;\nlet rightLabel = null;\nlet bottomLabel = null;\n\n// Island Capsule banner views (2-layer: outer 3D shadow + inner card/border/glow)\nlet bannerShadowView = null;\nlet bannerCard = null;\nlet bannerIconView = null;\nlet bannerIconFallback = null;\nlet bannerTitleLabel = null;\nlet bannerTimeLabel = null;\nlet bannerBodyLabel = null;\nlet bannerProgressView = null;\n\nlet bannerActive = false;\nlet bannerCollapsing = false;\nlet bannerToken = 0;\nlet lastNotifPostedAt = 0;\nlet lastNotifSig = '';\nlet lastNotifShownAt = 0;\nlet lastBannerFrame = null;\nlet nativeBannerShowing = false;\nlet activeShortLookVC = null;\nlet activeShortLookView = null;\nlet activeShortLookHash = 0;\nlet longLookActive = false;\nlet lastTestBanner = false;\n\nlet adaptiveColor = null;\nlet adaptiveColorKey = 'auto';\nlet lastAdaptiveCheck = 0;\nlet retainedBorderColor = null;\nlet retainedShadowColor = null;\nlet retainedBannerBorderColor = null;\nlet retainedBannerShadowColor = null;\nlet lastPillAppearanceKey = '';\nlet lastBannerAppearanceKey = '';\nlet lastLayoutKey = '';\nlet lastTextKey = '';\nlet lastSeenPreset = null;\nlet lastSeenCustomSig = null;\nlet preferManual = false;\nlet sceneCheckAt = 0;\nlet liveIslandRect = null;\nlet lastIslandProbeAt = 0;\nlet lastHookProbeAt = 0;\nlet cachedSizes = { left: [0, 0], right: [0, 0], bottom: [0, 0] };\n\nlet cachedTokenState = {\n  at: 0,\n  bat: null,\n  batnum: null,\n  batPct: 100,\n  charging: false,\n  chg: null,\n  thermalState: null,\n  batteryEnabled: false,\n};\n\nlet netState = {\n  prev: null,\n  at: 0,\n  up: '0B/s',\n  down: '0B/s',\n};\n\n// -------------------- Lunar Calendar (Ho Ngoc Duc, UTC+7) --------------------\n\nfunction nbInt(d) { return Math.floor(d); }\nfunction nbJdFromDate(dd, mm, yy) {\n  const a = nbInt((14 - mm) / 12);\n  const y = yy + 4800 - a;\n  const m = mm + 12 * a - 3;\n  let jd = dd + nbInt((153 * m + 2) / 5) + 365 * y + nbInt(y / 4) - nbInt(y / 100) + nbInt(y / 400) - 32045;\n  if (jd < 2299161) jd = dd + nbInt((153 * m + 2) / 5) + 365 * y + nbInt(y / 4) - 32083;\n  return jd;\n}\nfunction nbNewMoonDay(k, tz) {\n  const T = k / 1236.85, T2 = T * T, T3 = T2 * T, dr = Math.PI / 180;\n  let Jd1 = 2415020.75933 + 29.53058868 * k + 0.0001178 * T2 - 0.000000155 * T3;\n  Jd1 += 0.00033 * Math.sin((166.56 + 132.87 * T - 0.009173 * T2) * dr);\n  const M = 359.2242 + 29.10535608 * k - 0.0000333 * T2 - 0.00000347 * T3;\n  const Mpr = 306.0253 + 385.81691806 * k + 0.0107306 * T2 + 0.00001236 * T3;\n  const F = 21.2964 + 390.67050646 * k - 0.0016528 * T2 - 0.00000239 * T3;\n  let C1 = (0.1734 - 0.000393 * T) * Math.sin(M * dr) + 0.0021 * Math.sin(2 * dr * M);\n  C1 = C1 - 0.4068 * Math.sin(Mpr * dr) + 0.0161 * Math.sin(dr * 2 * Mpr) - 0.0004 * Math.sin(dr * 3 * Mpr);\n  C1 = C1 + 0.0104 * Math.sin(dr * 2 * F) - 0.0051 * Math.sin(dr * (M + Mpr)) - 0.0074 * Math.sin(dr * (M - Mpr));\n  C1 = C1 + 0.0004 * Math.sin(dr * (2 * F + M)) - 0.0004 * Math.sin(dr * (2 * F - M));\n  C1 = C1 - 0.0006 * Math.sin(dr * (2 * F + Mpr)) + 0.0010 * Math.sin(dr * (2 * F - Mpr)) + 0.0005 * Math.sin(dr * (2 * Mpr + M));\n  const deltat = T < -11\n    ? 0.001 + 0.000839 * T + 0.0002261 * T2 - 0.00000845 * T3 - 0.000000081 * T * T3\n    : -0.000278 + 0.000265 * T + 0.000262 * T2;\n  return nbInt(Jd1 + C1 - deltat + 0.5 + tz / 24);\n}\nfunction nbSunLongitude(jdn, tz) {\n  const T = (jdn - 2451545.5 - tz / 24) / 36525, T2 = T * T, dr = Math.PI / 180;\n  const M = 357.52910 + 35999.05030 * T - 0.0001559 * T2 - 0.00000048 * T * T2;\n  const L0 = 280.46645 + 36000.76983 * T + 0.0003032 * T2;\n  const DL = (1.914600 - 0.004817 * T - 0.000014 * T2) * Math.sin(dr * M)\n    + (0.019993 - 0.000101 * T) * Math.sin(dr * 2 * M) + 0.000290 * Math.sin(dr * 3 * M);\n  let L = (L0 + DL) * dr;\n  L -= Math.PI * 2 * nbInt(L / (Math.PI * 2));\n  return nbInt(L / Math.PI * 6);\n}\nfunction nbLunarMonth11(yy, tz) {\n  const off = nbJdFromDate(31, 12, yy) - 2415021;\n  const k = nbInt(off / 29.530588853);\n  let nm = nbNewMoonDay(k, tz);\n  if (nbSunLongitude(nm, tz) >= 9) nm = nbNewMoonDay(k - 1, tz);\n  return nm;\n}\nfunction nbLeapMonthOffset(a11, tz) {\n  const k = nbInt((a11 - 2415021.076998695) / 29.530588853 + 0.5);\n  let last = 0, i = 1, arc = nbSunLongitude(nbNewMoonDay(k + i, tz), tz);\n  do { last = arc; i++; arc = nbSunLongitude(nbNewMoonDay(k + i, tz), tz); } while (arc !== last && i < 14);\n  return i - 1;\n}\nfunction solarToLunarVN(date) {\n  const dd = date.getDate(), mm = date.getMonth() + 1, yy = date.getFullYear(), tz = 7;\n  const dayNumber = nbJdFromDate(dd, mm, yy);\n  const k = nbInt((dayNumber - 2415021.076998695) / 29.530588853);\n  let monthStart = nbNewMoonDay(k + 1, tz);\n  if (monthStart > dayNumber) monthStart = nbNewMoonDay(k, tz);\n  let a11 = nbLunarMonth11(yy, tz), b11 = a11, lunarYear;\n  if (a11 >= monthStart) { lunarYear = yy; a11 = nbLunarMonth11(yy - 1, tz); }\n  else { lunarYear = yy + 1; b11 = nbLunarMonth11(yy + 1, tz); }\n  const lunarDay = dayNumber - monthStart + 1;\n  const diff = nbInt((monthStart - a11) / 29);\n  let lunarLeap = 0, lunarMonth = diff + 11;\n  if (b11 - a11 > 365) {\n    const leapOff = nbLeapMonthOffset(a11, tz);\n    if (diff >= leapOff) { lunarMonth = diff + 10; if (diff === leapOff) lunarLeap = 1; }\n  }\n  if (lunarMonth > 12) lunarMonth -= 12;\n  if (lunarMonth >= 11 && diff < 4) lunarYear -= 1;\n  const mStr = lunarLeap ? lunarMonth + 'N' : String(lunarMonth);\n  const canChi = VI_CAN[((lunarYear + 6) % 10 + 10) % 10] + ' ' + VI_CHI[((lunarYear + 8) % 12 + 12) % 12];\n  return { lunarDay, lunarMonth, lunarYear, lunarLeap, mStr, canChi };\n}\n\n// -------------------- Helpers --------------------\n\nfunction clamp(v, lo, hi) {\n  return v < lo ? lo : v > hi ? hi : v;\n}\n\nfunction numPref(key, fallback, minVal, maxVal) {\n  const raw = pref(key);\n  if (raw === null || raw === undefined || raw === '') return fallback;\n  const n = Number(raw);\n  if (Number.isNaN(n)) return fallback;\n  let out = n;\n  if (minVal !== undefined && out < minVal) out = minVal;\n  if (maxVal !== undefined && out > maxVal) out = maxVal;\n  return out;\n}\n\nfunction parseColor(raw) {\n  if (raw === null || raw === undefined) return null;\n  let s = String(raw).trim().toLowerCase();\n  if (!s || s === 'auto' || s === 'default' || s === 'inherit') return null;\n  if (NAMED_COLORS[s]) return NAMED_COLORS[s];\n\n  if (s.startsWith('#')) s = s.slice(1);\n  else if (s.startsWith('0x')) s = s.slice(2);\n  if (!/^[0-9a-f]+$/.test(s)) return null;\n\n  let r, g, b, a = 1;\n  if (s.length === 3 || s.length === 4) {\n    r = parseInt(s[0] + s[0], 16) / 255;\n    g = parseInt(s[1] + s[1], 16) / 255;\n    b = parseInt(s[2] + s[2], 16) / 255;\n    if (s.length === 4) a = parseInt(s[3] + s[3], 16) / 255;\n    return [r, g, b, a];\n  }\n  if (s.length === 6 || s.length === 8) {\n    r = parseInt(s.slice(0, 2), 16) / 255;\n    g = parseInt(s.slice(2, 4), 16) / 255;\n    b = parseInt(s.slice(4, 6), 16) / 255;\n    if (s.length === 8) a = parseInt(s.slice(6, 8), 16) / 255;\n    return [r, g, b, a];\n  }\n  return null;\n}\n\nfunction hslToRgba(h, s, l, a) {\n  const hue = ((h % 360) + 360) % 360;\n  const c = (1 - Math.abs(2 * l - 1)) * s;\n  const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));\n  const m = l - c / 2;\n  let r = 0, g = 0, b = 0;\n  if (hue < 60) { r = c; g = x; }\n  else if (hue < 120) { r = x; g = c; }\n  else if (hue < 180) { g = c; b = x; }\n  else if (hue < 240) { g = x; b = c; }\n  else if (hue < 300) { r = x; b = c; }\n  else { r = c; b = x; }\n  return [r + m, g + m, b + m, a === undefined ? 1 : a];\n}\n\nfunction parseWeight(raw, fallback) {\n  if (raw === null || raw === undefined || raw === '') return fallback;\n  const s = String(raw).trim().toLowerCase();\n  if (Object.prototype.hasOwnProperty.call(WEIGHT_MAP, s)) return WEIGHT_MAP[s];\n  const n = Number(s);\n  if (!Number.isNaN(n)) {\n    if (n <= -2) return WEIGHT_MAP.ultralight;\n    if (n === -1) return WEIGHT_MAP.light;\n    if (n === 0) return WEIGHT_MAP.regular;\n    if (n === 1) return WEIGHT_MAP.medium;\n    if (n === 2) return WEIGHT_MAP.semibold;\n    if (n === 3) return WEIGHT_MAP.bold;\n    if (n >= 4) return WEIGHT_MAP.heavy;\n  }\n  return fallback;\n}\n\nfunction parseBoolFlag(raw) {\n  if (raw === true || raw === 1) return true;\n  const s = String(raw || '').trim().toLowerCase();\n  return s === '' || s === '1' || s === 'true' || s === 'yes' || s === 'on';\n}\n\nfunction makeColor(rgba, alphaOverride) {\n  const UIColor = cls('UIColor');\n  if (!UIColor || !rgba) return null;\n  const a = alphaOverride !== undefined ? clamp(alphaOverride, 0, 1) : rgba[3];\n  return UIColor.colorWithRed_green_blue_alpha_(rgba[0], rgba[1], rgba[2], a);\n}\n\nfunction makeFont(size, weight, italic) {\n  const UIFont = cls('UIFont');\n  if (!UIFont) return null;\n  const base = UIFont.systemFontOfSize_weight_(size, weight);\n  if (!italic) return base;\n  try {\n    const desc = base.fontDescriptor().fontDescriptorWithSymbolicTraits_(1);\n    if (desc) return UIFont.fontWithDescriptor_size_(desc, size);\n  } catch (e) {}\n  try {\n    return UIFont.italicSystemFontOfSize_(size);\n  } catch (e) {\n    return base;\n  }\n}\n\n// -------------------- Settings --------------------\n\nfunction readConfig() {\n  const presetName = String(pref('preset') || 'Rainbow Ring');\n  const rawBorderStyle = String(pref('borderStyle') || 'Rainbow');\n  const rawBorderColor = String(pref('borderColor') || '#00E5FF');\n  const rawLeft = String(pref('leftText') || '');\n  const rawRight = String(pref('rightText') || '');\n  const rawBottom = String(pref('bottomText') || '');\n\n  const customSig = [rawBorderStyle, rawBorderColor, rawLeft, rawRight, rawBottom].join('\\x1e');\n  const hasPreset = presetName !== 'Use Custom' && Object.prototype.hasOwnProperty.call(PRESETS, presetName);\n  const presetChanged = lastSeenPreset !== null && presetName !== lastSeenPreset;\n  const customChanged = lastSeenCustomSig !== null && customSig !== lastSeenCustomSig;\n\n  if (!hasPreset) preferManual = true;\n  else if (presetChanged) preferManual = false;\n  else if (customChanged) preferManual = true;\n  else if (lastSeenPreset === null) preferManual = false;\n\n  lastSeenPreset = presetName;\n  lastSeenCustomSig = customSig;\n\n  const p = !preferManual && hasPreset ? PRESETS[presetName] : null;\n  const langPref = String(pref('lang') || 'Vietnamese').trim().toLowerCase();\n  const lang = langPref === 'english' || langPref === 'en' ? 'en' : 'vi';\n\n  const bannerModeRaw = String(pref('bannerMode') || 'Island Capsule');\n  const bannerMode =\n    bannerModeRaw === 'Morph Native' || bannerModeRaw === 'Off'\n      ? bannerModeRaw\n      : 'Island Capsule';\n\n  const bannerBgStyleRaw = String(pref('bannerBgStyle') || 'OLED Black');\n  const bannerBgStyle =\n    bannerBgStyleRaw === 'Dark Glass' ||\n    bannerBgStyleRaw === 'Light Glass' ||\n    bannerBgStyleRaw === 'Tinted Border' ||\n    bannerBgStyleRaw === 'Custom'\n      ? bannerBgStyleRaw\n      : 'OLED Black';\n\n  const shadowModeRaw = String(pref('shadowMode') || '3D Dark + Glow');\n  const shadowMode =\n    shadowModeRaw === '3D Black Shadow' ||\n    shadowModeRaw === 'Neon Border Glow' ||\n    shadowModeRaw === 'Dual 3D + Rim' ||\n    shadowModeRaw === 'Custom Color' ||\n    shadowModeRaw === 'Off'\n      ? shadowModeRaw\n      : '3D Dark + Glow';\n\n  const bannerAnimRaw = String(pref('bannerAnim') || 'Spring Bounce');\n  const bannerAnim =\n    bannerAnimRaw === 'Snappy Pop' ||\n    bannerAnimRaw === 'Elastic Jelly' ||\n    bannerAnimRaw === 'Smooth Ease' ||\n    bannerAnimRaw === 'Zoom Expand' ||\n    bannerAnimRaw === 'Slide Drop' ||\n    bannerAnimRaw === 'Off'\n      ? bannerAnimRaw\n      : 'Spring Bounce';\n\n  return {\n    presetName,\n    lang,\n    bannerMode,\n    bannerTapAction: String(pref('bannerTapAction') || 'Quick Reply') === 'Open App' ? 'Open App' : 'Quick Reply',\n    testBanner: Boolean(pref('testBanner')),\n    showIdleFrame: Boolean(pref('showIdleFrame')),\n    autoAlign: pref('autoAlign') === null || pref('autoAlign') === undefined ? true : Boolean(pref('autoAlign')),\n    bannerBgStyle,\n    bannerBgColor: String(pref('bannerBgColor') || '#0D0D12'),\n    bannerBgAlpha: numPref('bannerBgAlpha', 0.95, 0.3, 1.0),\n    bannerAnim,\n    animSpeed: numPref('animSpeed', 0.45, 0.15, 1.2),\n    springStiffness: numPref('springStiffness', 260, 100, 600),\n    springDamping: numPref('springDamping', 17, 8, 40),\n    elevationScale: numPref('elevationScale', 1.0, 0.95, 1.1),\n    bannerWidth: numPref('bannerWidth', 340, 220, 390),\n    bannerHeight: numPref('bannerHeight', 74, 54, 160),\n    bannerRadius: numPref('bannerRadius', 32, 12, 48),\n    bannerTopOffset: numPref('bannerTopOffset', 10, 0, 60),\n    bannerIconSize: numPref('bannerIconSize', 38, 24, 52),\n    bannerIconRadius: numPref('bannerIconRadius', 11, 4, 26),\n    bannerTitleSize: numPref('bannerTitleSize', 13, 10, 18),\n    bannerBodySize: numPref('bannerBodySize', 11.5, 9, 16),\n    bannerMaxLines: Math.round(numPref('bannerMaxLines', 2, 1, 4)),\n    bannerTextOffsetX: numPref('bannerTextOffsetX', 0, -40, 60),\n    bannerTextOffsetY: numPref('bannerTextOffsetY', 0, -40, 80),\n    bannerTextAlign: (() => {\n      const a = String(pref('bannerTextAlign') || 'Left');\n      return a === 'Center' || a === 'Right' ? a : 'Left';\n    })(),\n    bannerLineGap: numPref('bannerLineGap', 2, -4, 16),\n    bannerIconOffsetY: numPref('bannerIconOffsetY', 0, -40, 80),\n    bannerDuration: numPref('bannerDuration', 4.5, 1.5, 12),\n    bannerShowProgress: pref('bannerShowProgress') === null || pref('bannerShowProgress') === undefined ? true : Boolean(pref('bannerShowProgress')),\n    shadowMode,\n    shadowColor: String(pref('shadowColor') || '#000000'),\n    shadowOpacity: numPref('shadowOpacity', 0.78, 0, 1),\n    glowRadius: numPref('glowRadius', 14, 0, 36),\n    glowIntensity: numPref('glowIntensity', 0.75, 0, 1),\n    shadowOffsetX: numPref('shadowOffsetX', 0, -16, 16),\n    shadowOffsetY: numPref('shadowOffsetY', 8, -12, 28),\n    borderStyle: p && p.borderStyle !== undefined ? p.borderStyle : rawBorderStyle,\n    borderColor: p && p.borderColor !== undefined ? p.borderColor : rawBorderColor,\n    borderWidth: p && p.borderWidth !== undefined && !preferManual ? p.borderWidth : numPref('borderWidth', 2.0, 0, 6),\n    rainbowSpeed: numPref('rainbowSpeed', 1.5, 0.5, 5.0),\n    pillBgAlpha: numPref('pillBgAlpha', 0, 0, 1),\n    leftText: p ? (p.leftText || '') : rawLeft,\n    rightText: p ? (p.rightText || '') : rawRight,\n    bottomText: p ? (p.bottomText || '') : rawBottom,\n    fontSize: numPref('fontSize', 10, 7, 16),\n    width: numPref('width', 126, 90, 300),\n    height: numPref('height', 37, 22, 64),\n    pillTopY: numPref('pillTopY', 11, 0, 50),\n    offsetX: numPref('offsetX', 0, -80, 80),\n    offsetY: numPref('offsetY', 0, -20, 80),\n    hideLandscape: pref('hideLandscape') === null || pref('hideLandscape') === undefined ? true : Boolean(pref('hideLandscape')),\n  };\n}\n\n// -------------------- Tokens & Formatter --------------------\n\nfunction pad2(n) {\n  return n < 10 ? '0' + n : String(n);\n}\n\nfunction formatRate(bps) {\n  if (bps < 1024) return bps.toFixed(0) + 'B';\n  if (bps < 1048576) return (bps / 1024).toFixed(1) + 'K';\n  return (bps / 1048576).toFixed(2) + 'M';\n}\n\nfunction sampleTrafficIfAvailable(nowMs) {\n  if (typeof traffic !== 'function') return null;\n  try {\n    if (!netState.prev || nowMs - netState.at >= 900) {\n      const cur = traffic();\n      if (Array.isArray(cur) && cur.length >= 2) {\n        if (netState.prev && netState.at > 0) {\n          const dt = Math.max(0.5, (nowMs - netState.at) / 1000);\n          netState.down = formatRate(Math.max(0, cur[0] - netState.prev[0]) / dt);\n          netState.up = formatRate(Math.max(0, cur[1] - netState.prev[1]) / dt);\n        }\n        netState.prev = cur;\n        netState.at = nowMs;\n      }\n    }\n    return netState;\n  } catch (e) {\n    return null;\n  }\n}\n\nfunction refreshDeviceTokens(nowMs, needBattery, needTemp) {\n  const stale = !cachedTokenState.at || nowMs - cachedTokenState.at >= TOKEN_CACHE_MS;\n  const missingBat = needBattery && cachedTokenState.bat === null;\n  const missingTemp = needTemp && cachedTokenState.thermalState === null;\n  if (!stale && !missingBat && !missingTemp) return;\n\n  cachedTokenState.at = nowMs;\n  if (needBattery || cachedTokenState.bat !== null) {\n    try {\n      const UIDevice = cls('UIDevice');\n      const dev = UIDevice ? UIDevice.currentDevice() : null;\n      if (dev) {\n        if (!cachedTokenState.batteryEnabled) {\n          dev.setBatteryMonitoringEnabled_(true);\n          cachedTokenState.batteryEnabled = true;\n        }\n        const level = Number(dev.batteryLevel());\n        const state = Number(dev.batteryState());\n        const pct = Number.isNaN(level) || level < 0 ? 100 : Math.round(level * 100);\n        cachedTokenState.batPct = pct;\n        cachedTokenState.charging = state === 2 || state === 3;\n        cachedTokenState.batnum = String(pct);\n        cachedTokenState.bat = pct + '%';\n        cachedTokenState.chg = cachedTokenState.charging ? '⚡' : '';\n      }\n    } catch (e) {\n      if (cachedTokenState.bat === null) {\n        cachedTokenState.bat = '--';\n        cachedTokenState.batnum = '--';\n        cachedTokenState.chg = '';\n      }\n    }\n  }\n  if (needTemp || cachedTokenState.thermalState !== null) {\n    try {\n      const NSProcessInfo = cls('NSProcessInfo');\n      const info = NSProcessInfo ? NSProcessInfo.processInfo() : null;\n      const st = info ? Number(info.thermalState()) : 0;\n      cachedTokenState.thermalState = st >= 0 && st <= 3 ? st : 0;\n    } catch (e) {\n      if (cachedTokenState.thermalState === null) cachedTokenState.thermalState = 0;\n    }\n  }\n}\n\nfunction formatPeriodOfDay(hour24, lang) {\n  if (lang === 'en') {\n    if (hour24 < 5) return 'Night';\n    if (hour24 < 11) return 'Morning';\n    if (hour24 < 14) return 'Noon';\n    if (hour24 < 18) return 'Afternoon';\n    return 'Evening';\n  }\n  if (hour24 < 5) return 'Đêm';\n  if (hour24 < 11) return 'Sáng';\n  if (hour24 < 14) return 'Trưa';\n  if (hour24 < 18) return 'Chiều';\n  return 'Tối';\n}\n\nfunction resolveSystemToken(name, nowMs, date, lang) {\n  const k = name.toLowerCase();\n  const useLang = lang === 'en' ? 'en' : 'vi';\n  if (k === 'buoi') return formatPeriodOfDay(date.getHours(), useLang);\n\n  if (\n    k === 'am' || k === 'lunar' || k === 'amfull' ||\n    k === 'amngay' || k === 'ld' || k === 'ammung' ||\n    k === 'amthang' || k === 'lm' || k === 'amnam' || k === 'canchi'\n  ) {\n    const l = solarToLunarVN(date);\n    if (k === 'am' || k === 'lunar') return l.lunarDay + '/' + l.mStr;\n    if (k === 'amfull') return l.lunarDay + '/' + l.mStr + ' ÂL';\n    if (k === 'amngay' || k === 'ld') return String(l.lunarDay);\n    if (k === 'ammung') return l.lunarDay <= 10 ? 'Mùng ' + l.lunarDay : String(l.lunarDay);\n    if (k === 'amthang' || k === 'lm') return l.mStr;\n    return l.canChi;\n  }\n\n  if (k === 'net' || k === 'up' || k === 'down') {\n    const ns = sampleTrafficIfAvailable(nowMs);\n    if (!ns) return '--';\n    if (k === 'up') return ns.up;\n    if (k === 'down') return ns.down;\n    return '↑' + ns.up + ' ↓' + ns.down;\n  }\n  if (k === 'ram' || k === 'mem') return '--';\n  if (k === 'bat' || k === 'batnum' || k === 'chg') {\n    refreshDeviceTokens(nowMs, true, false);\n    return cachedTokenState[k] !== null && cachedTokenState[k] !== undefined ? cachedTokenState[k] : '--';\n  }\n  if (k === 'temp' || k === 'thermal') {\n    refreshDeviceTokens(nowMs, false, true);\n    const st = cachedTokenState.thermalState !== null ? cachedTokenState.thermalState : 0;\n    const labels = useLang === 'en' ? EN_THERMAL : VI_THERMAL;\n    return labels[st] || labels[0];\n  }\n  return null;\n}\n\nfunction formatDateToken(tok, date, lang) {\n  const isEn = lang === 'en';\n  const year = date.getFullYear(), month = date.getMonth(), day = date.getDate();\n  const weekday = date.getDay(), hour24 = date.getHours(), hour12 = hour24 % 12 || 12;\n  const min = date.getMinutes(), sec = date.getSeconds();\n  switch (tok) {\n    case 'yyyy': return String(year).padStart(4, '0');\n    case 'yy': return pad2(year % 100);\n    case 'MMMM': return isEn ? LONG_MONTHS[month] : VI_MONTHS_LONG[month];\n    case 'MMM': return isEn ? SHORT_MONTHS[month] : VI_MONTHS_SHORT[month];\n    case 'MM': return pad2(month + 1);\n    case 'M': return String(month + 1);\n    case 'EEEE': return isEn ? LONG_WEEKDAYS[weekday] : VI_WEEKDAYS_LONG[weekday];\n    case 'EEE': return isEn ? SHORT_WEEKDAYS[weekday] : VI_WEEKDAYS_MED[weekday];\n    case 'EE':\n    case 'E': return isEn ? SHORT_WEEKDAYS[weekday] : VI_WEEKDAYS_SHORT[weekday];\n    case 'dd': return pad2(day);\n    case 'd': return String(day);\n    case 'HH': return pad2(hour24);\n    case 'H': return String(hour24);\n    case 'hh': return pad2(hour12);\n    case 'h': return String(hour12);\n    case 'mm': return pad2(min);\n    case 'm': return String(min);\n    case 'ss': return pad2(sec);\n    case 's': return String(sec);\n    case 'a': return isEn ? (hour24 < 12 ? 'AM' : 'PM') : (hour24 < 12 ? 'SA' : 'CH');\n    default: return tok;\n  }\n}\n\nfunction renderPattern(raw, date, nowMs, lang) {\n  if (!raw) return '';\n  let out = '';\n  for (let i = 0; i < raw.length; i++) {\n    const c = raw[i];\n    if (c === '\\n') { out += '\\n'; continue; }\n    if (c === '/' && i + 1 < raw.length && raw[i + 1] === 'n') { out += '\\n'; i++; continue; }\n    if (c === '\\\\' && i + 1 < raw.length) {\n      const next = raw[i + 1];\n      if (next === 'n') { out += '\\n'; i++; continue; }\n      if (next === '\\\\' || next === '\"' || next === \"'\") { out += next; i++; continue; }\n    }\n    if (c === '\"' || c === '\\u201C' || c === '\\u201D') {\n      i++;\n      while (i < raw.length) {\n        const q = raw[i];\n        if (q === '\\\\' && i + 1 < raw.length) { out += raw[i + 1] === 'n' ? '\\n' : raw[i + 1]; i += 2; continue; }\n        if (q === '\"' || q === '\\u201C' || q === '\\u201D') break;\n        out += q;\n        i++;\n      }\n      continue;\n    }\n    if (c === \"'\") {\n      i++;\n      while (i < raw.length) {\n        if (raw[i] === \"'\") { if (raw[i + 1] === \"'\") { out += \"'\"; i += 2; continue; } break; }\n        out += raw[i++];\n      }\n      continue;\n    }\n    if (c === '{') {\n      const close = raw.indexOf('}', i + 1);\n      if (close > i + 1) {\n        const val = resolveSystemToken(raw.slice(i + 1, close).trim(), nowMs, date, lang);\n        if (val !== null) { out += val; i = close; continue; }\n      }\n    }\n    if (/[yMEdHhmssa]/.test(c)) {\n      let j = i + 1;\n      while (j < raw.length && raw[j] === c) j++;\n      out += formatDateToken(raw.slice(i, j), date, lang);\n      i = j - 1;\n      continue;\n    }\n    out += c;\n  }\n  return out;\n}\n\nfunction findMatchingParen(s, openIdx) {\n  let depth = 0, quote = null;\n  for (let i = openIdx; i < s.length; i++) {\n    const c = s[i];\n    if (quote) {\n      if (c === '\\\\' && i + 1 < s.length) { i++; continue; }\n      if (quote === '\"' && (c === '\"' || c === '\\u201C' || c === '\\u201D')) quote = null;\n      else if (quote === \"'\" && c === \"'\") quote = null;\n      continue;\n    }\n    if (c === '\"' || c === '\\u201C' || c === '\\u201D') quote = '\"';\n    else if (c === \"'\") quote = \"'\";\n    else if (c === '(') depth++;\n    else if (c === ')') { depth--; if (depth === 0) return i; }\n  }\n  return -1;\n}\n\nfunction splitDirectivePairs(body) {\n  const parts = [];\n  let cur = '', quote = null, braceDepth = 0;\n  for (let i = 0; i < body.length; i++) {\n    const c = body[i];\n    if (quote) {\n      cur += c;\n      if (c === '\\\\' && i + 1 < body.length) { cur += body[++i]; continue; }\n      if (quote === '\"' && (c === '\"' || c === '\\u201C' || c === '\\u201D')) quote = null;\n      else if (quote === \"'\" && c === \"'\") quote = null;\n      continue;\n    }\n    if (c === '\"' || c === '\\u201C' || c === '\\u201D') { quote = '\"'; cur += c; }\n    else if (c === \"'\") { quote = \"'\"; cur += c; }\n    else if (c === '{') { braceDepth++; cur += c; }\n    else if (c === '}') { if (braceDepth > 0) braceDepth--; cur += c; }\n    else if (c === ',' && braceDepth === 0) { parts.push(cur); cur = ''; }\n    else cur += c;\n  }\n  parts.push(cur);\n  return parts;\n}\n\nfunction unquoteRaw(val) {\n  const s = val.trim();\n  if (s.length >= 2) {\n    const first = s[0], last = s[s.length - 1];\n    if ((first === '\"' || first === '\\u201C' || first === '\\u201D') && (last === '\"' || last === '\\u201C' || last === '\\u201D')) {\n      return s.slice(1, -1).replace(/\\\\n/g, '\\n').replace(/\\\\\"/g, '\"').replace(/\\\\\\\\/g, '\\\\');\n    }\n    if (first === \"'\" && last === \"'\") return s.slice(1, -1).replace(/''/g, \"'\");\n  }\n  return s.replace(/\\/n/g, '\\n').replace(/\\\\n/g, '\\n');\n}\n\nfunction parseDirective(body, date, nowMs, lang) {\n  if (!body.includes('=')) return null;\n  const pairs = splitDirectivePairs(body);\n  let recognized = false;\n  const seg = {\n    text: '', hasSize: false, size: 0, color: null, bgcolor: null,\n    hasWeight: false, weight: 0, italic: false,\n    hasOffsetY: false, offsetY: 0, hasAlpha: false, alpha: 1, hasKern: false, kern: 0,\n  };\n  for (let i = 0; i < pairs.length; i++) {\n    const item = pairs[i];\n    const eq = item.indexOf('=');\n    if (eq <= 0) continue;\n    const key = item.slice(0, eq).trim().toLowerCase();\n    const val = item.slice(eq + 1);\n    if (!DIRECTIVE_KEYS.has(key)) continue;\n    recognized = true;\n\n    if (key === 'text' || key === 't' || key === 'txt') seg.text += renderPattern(val, date, nowMs, lang);\n    else if (key === 'raw' || key === 'r') seg.text += unquoteRaw(val);\n    else if (key === 'size' || key === 'sz' || key === 's') {\n      const sz = Number(val.trim());\n      if (!Number.isNaN(sz) && sz > 0) { seg.hasSize = true; seg.size = Math.max(MIN_FONT_SIZE, sz); }\n    } else if (key === 'color' || key === 'c' || key === 'fg') {\n      const col = parseColor(val);\n      if (col) seg.color = col;\n    } else if (key === 'bgcolor' || key === 'bg') {\n      const col = parseColor(val);\n      if (col) seg.bgcolor = col;\n    } else if (key === 'bold' || key === 'b') {\n      seg.hasWeight = true; seg.weight = parseBoolFlag(val) ? WEIGHT_MAP.bold : WEIGHT_MAP.regular;\n    } else if (key === 'italic' || key === 'i') {\n      seg.italic = parseBoolFlag(val);\n    } else if (key === 'weight' || key === 'w') {\n      seg.hasWeight = true; seg.weight = parseWeight(val, WEIGHT_MAP.semibold);\n    } else if (key === 'y' || key === 'dy' || key === 'offset' || key === 'baseline') {\n      const dy = Number(val.trim());\n      if (!Number.isNaN(dy)) { seg.hasOffsetY = true; seg.offsetY = dy; }\n    } else if (key === 'alpha' || key === 'a') {\n      const a = Number(val.trim());\n      if (!Number.isNaN(a)) { seg.hasAlpha = true; seg.alpha = clamp(a, 0, 1); }\n    } else if (key === 'kern' || key === 'spacing') {\n      const k = Number(val.trim());\n      if (!Number.isNaN(k)) { seg.hasKern = true; seg.kern = k; }\n    }\n  }\n  return recognized ? seg : null;\n}\n\nfunction parseCode(code, date, lang) {\n  const src = String(code || '');\n  if (!src) return [];\n  const useLang = lang === 'en' ? 'en' : 'vi';\n  const nowMs = date.getTime();\n  const segments = [];\n  let plain = '';\n  function flushPlain() {\n    if (!plain) return;\n    const text = renderPattern(plain, date, nowMs, useLang);\n    if (text) segments.push({ text });\n    plain = '';\n  }\n  for (let i = 0; i < src.length; i++) {\n    if (src[i] === '(') {\n      const close = findMatchingParen(src, i);\n      if (close > i) {\n        const seg = parseDirective(src.slice(i + 1, close), date, nowMs, useLang);\n        if (seg) {\n          flushPlain();\n          if (seg.text) segments.push(seg);\n          i = close;\n          continue;\n        }\n      }\n    }\n    plain += src[i];\n  }\n  flushPlain();\n  return segments;\n}\n\nfunction countLines(segments) {\n  let breaks = 0;\n  for (let i = 0; i < segments.length; i++) {\n    const t = segments[i].text || '';\n    for (let j = 0; j < t.length; j++) if (t[j] === '\\n') breaks++;\n  }\n  return 1 + breaks;\n}\n\nfunction buildAttributedString(cfg, segments, align) {\n  const NSMutableParagraphStyle = cls('NSMutableParagraphStyle');\n  const NSAttributedString = cls('NSAttributedString');\n  const NSMutableAttributedString = cls('NSMutableAttributedString');\n  const UIColor = cls('UIColor');\n  if (!NSMutableParagraphStyle || !NSAttributedString || !NSMutableAttributedString || !UIColor) return null;\n\n  const para = NSMutableParagraphStyle.alloc().init();\n  para.setAlignment_(align);\n  const defaultFg = adaptiveColor || UIColor.whiteColor();\n\n  const result = NSMutableAttributedString.alloc().init();\n  for (let i = 0; i < segments.length; i++) {\n    const seg = segments[i];\n    if (!seg.text) continue;\n    const font = makeFont(seg.hasSize ? seg.size : cfg.fontSize, seg.hasWeight ? seg.weight : WEIGHT_MAP.semibold, Boolean(seg.italic));\n    const attrs = { NSFont: font, NSParagraphStyle: para };\n    if (seg.color) attrs.NSColor = makeColor(seg.color, seg.hasAlpha ? seg.alpha : undefined);\n    else if (seg.hasAlpha) attrs.NSColor = defaultFg.colorWithAlphaComponent_(seg.alpha);\n    if (seg.hasOffsetY) attrs.NSBaselineOffset = seg.offsetY;\n    if (seg.bgcolor) {\n      const bg = makeColor(seg.bgcolor);\n      if (bg) attrs.NSBackgroundColor = bg;\n    }\n    if (seg.hasKern) attrs.NSKern = seg.kern;\n    result.appendAttributedString_(NSAttributedString.alloc().initWithString_attributes_(seg.text, attrs));\n  }\n  return result;\n}\n\n// -------------------- Border & 3D Shadow Styling --------------------\n\nfunction borderColorRGBA(cfg, nowMs) {\n  const spd = cfg.rainbowSpeed || 1.5;\n  switch (cfg.borderStyle) {\n    case 'Off': return null;\n    case 'Rainbow': return hslToRgba(((nowMs / 37.5) * spd) % 360, 1.0, 0.56, 1.0);\n    case 'Battery': {\n      refreshDeviceTokens(nowMs, true, false);\n      const pct = cachedTokenState.batPct;\n      if (cachedTokenState.charging) return [0.0, 0.9, 1.0, 1.0];\n      if (pct > 50) return [0.204, 0.78, 0.349, 1.0];\n      if (pct >= 20) return [1.0, 0.8, 0.0, 1.0];\n      return [1.0, 0.231, 0.188, 1.0];\n    }\n    case 'Neon Cyan': return [0.0, 0.898, 1.0, 1.0];\n    case 'VIP Gold': return [1.0, 0.843, 0.0, 1.0];\n    case 'Pink Pulse': return [1.0, 0.176, 0.333, 0.65 + 0.35 * Math.sin((nowMs / 525) * spd)];\n    case 'Emerald': return [0.063, 0.725, 0.506, 1.0];\n    case 'Ice Blue': return [0.22, 0.741, 0.973, 1.0];\n    case 'Solid': return parseColor(cfg.borderColor) || 'auto';\n    default: return [0.0, 0.898, 1.0, 1.0];\n  }\n}\n\nfunction resolveBannerPalette(cfg, borderRGBA) {\n  const alpha = clamp(cfg.bannerBgAlpha, 0.3, 1.0);\n  const darkText = {\n    bg: null,\n    isLightBg: true,\n    title: [0.08, 0.08, 0.10, 1.0],\n    time: [0.35, 0.35, 0.40, 0.9],\n    body: [0.20, 0.20, 0.24, 0.95],\n  };\n  const lightText = {\n    bg: null,\n    isLightBg: false,\n    title: [1.0, 1.0, 1.0, 1.0],\n    time: [1.0, 1.0, 1.0, 0.58],\n    body: [1.0, 1.0, 1.0, 0.85],\n  };\n\n  if (cfg.bannerBgStyle === 'Dark Glass') {\n    lightText.bg = [0.12, 0.13, 0.16, Math.min(0.88, alpha)];\n    return lightText;\n  }\n  if (cfg.bannerBgStyle === 'Light Glass') {\n    darkText.bg = [0.95, 0.96, 0.98, Math.min(0.92, alpha)];\n    return darkText;\n  }\n  if (cfg.bannerBgStyle === 'Tinted Border') {\n    const br = Array.isArray(borderRGBA) ? borderRGBA : [0.0, 0.898, 1.0, 1.0];\n    lightText.bg = [\n      0.05 * 0.84 + br[0] * 0.16,\n      0.05 * 0.84 + br[1] * 0.16,\n      0.08 * 0.84 + br[2] * 0.16,\n      alpha,\n    ];\n    return lightText;\n  }\n  if (cfg.bannerBgStyle === 'Custom') {\n    const parsed = parseColor(cfg.bannerBgColor) || [0.051, 0.051, 0.071, 1.0];\n    const lum = 0.299 * parsed[0] + 0.587 * parsed[1] + 0.114 * parsed[2];\n    const pal = lum > 0.62 ? darkText : lightText;\n    pal.bg = [parsed[0], parsed[1], parsed[2], alpha];\n    return pal;\n  }\n  lightText.bg = [0.03, 0.03, 0.045, alpha];\n  return lightText;\n}\n\nfunction resolveBorderUIColor(cfg, nowMs) {\n  const UIColor = cls('UIColor');\n  const rgba = borderColorRGBA(cfg, nowMs);\n  if (!rgba) return { color: null, key: 'none' };\n  if (rgba === 'auto') {\n    return { color: adaptiveColor || UIColor.whiteColor(), key: 'auto:' + adaptiveColorKey };\n  }\n  return { color: makeColor(rgba), key: rgba.map(v => v.toFixed(3)).join(',') };\n}\n\nfunction resolveShadowUIColor(cfg, borderColor) {\n  const UIColor = cls('UIColor');\n  if (cfg.shadowMode === 'Off' || cfg.shadowOpacity <= 0.001) return { color: null, key: 'off' };\n  if (cfg.shadowMode === 'Neon Border Glow') {\n    return { color: borderColor || UIColor.blackColor(), key: 'neon' };\n  }\n  if (cfg.shadowMode === 'Custom Color') {\n    const parsed = parseColor(cfg.shadowColor);\n    const c = parsed ? makeColor(parsed) : UIColor.blackColor();\n    return { color: c, key: 'custom:' + (parsed ? parsed.join(',') : 'black') };\n  }\n  return { color: UIColor.blackColor(), key: 'black' };\n}\n\n// Applies 2-layer 3D depth shadow (outerLayer) + crisp border/neon glow (innerLayer).\nfunction applyTwoLayerStyle(outerLayer, innerLayer, cfg, nowMs, radius, isBanner) {\n  const UIColor = cls('UIColor');\n  if (!innerLayer) return null;\n\n  const br = resolveBorderUIColor(cfg, nowMs);\n  const sh = resolveShadowUIColor(cfg, br.color);\n  const key = [\n    br.key, sh.key, cfg.borderWidth, cfg.shadowMode,\n    cfg.shadowOpacity.toFixed(2), cfg.glowRadius, cfg.glowIntensity.toFixed(2),\n    cfg.shadowOffsetX, cfg.shadowOffsetY, radius,\n  ].join('|');\n\n  if (isBanner) {\n    if (key === lastBannerAppearanceKey) return { border: retainedBannerBorderColor, shadow: retainedBannerShadowColor };\n    lastBannerAppearanceKey = key;\n    retainedBannerBorderColor = br.color;\n    retainedBannerShadowColor = sh.color;\n  } else {\n    if (key === lastPillAppearanceKey) return { border: retainedBorderColor, shadow: retainedShadowColor };\n    lastPillAppearanceKey = key;\n    retainedBorderColor = br.color;\n    retainedShadowColor = sh.color;\n  }\n\n  innerLayer.setCornerRadius_(radius);\n  try { innerLayer.setCornerCurve_('continuous'); } catch (e) {}\n\n  const glowInt = clamp(cfg.glowIntensity, 0, 1);\n  if (br.color && cfg.borderWidth > 0) {\n    const bcg = br.color.CGColor();\n    innerLayer.setBorderWidth_(cfg.borderWidth);\n    innerLayer.setBorderColor_(bcg);\n    const hasGlow = cfg.shadowMode === '3D Dark + Glow' || cfg.shadowMode === 'Neon Border Glow' || cfg.shadowMode === 'Dual 3D + Rim';\n    if (hasGlow && cfg.glowRadius > 0 && glowInt > 0.001) {\n      innerLayer.setShadowColor_(bcg);\n      innerLayer.setShadowOffset_([0, 0]);\n      if (cfg.shadowMode === 'Neon Border Glow') {\n        innerLayer.setShadowRadius_(cfg.glowRadius);\n        innerLayer.setShadowOpacity_(Math.min(1.0, cfg.shadowOpacity * glowInt));\n      } else if (cfg.shadowMode === 'Dual 3D + Rim') {\n        innerLayer.setShadowRadius_(Math.max(4, cfg.glowRadius * 0.75));\n        innerLayer.setShadowOpacity_(glowInt);\n      } else {\n        innerLayer.setShadowRadius_(Math.max(4, cfg.glowRadius * 0.65));\n        innerLayer.setShadowOpacity_(Math.min(0.9, cfg.shadowOpacity * glowInt));\n      }\n    } else {\n      innerLayer.setShadowOpacity_(0);\n    }\n  } else {\n    innerLayer.setBorderWidth_(0);\n    innerLayer.setShadowOpacity_(0);\n  }\n\n  if (outerLayer) {\n    outerLayer.setMasksToBounds_(false);\n    const has3D = (cfg.shadowMode === '3D Dark + Glow' || cfg.shadowMode === '3D Black Shadow' || cfg.shadowMode === 'Dual 3D + Rim' || cfg.shadowMode === 'Custom Color') &&\n      sh.color && cfg.shadowOpacity > 0.001 && cfg.glowRadius > 0;\n    if (has3D) {\n      outerLayer.setShadowColor_(sh.color.CGColor());\n      outerLayer.setShadowOffset_([cfg.shadowOffsetX, cfg.shadowOffsetY]);\n      outerLayer.setShadowRadius_(cfg.glowRadius);\n      outerLayer.setShadowOpacity_(cfg.shadowOpacity);\n    } else {\n      outerLayer.setShadowOpacity_(0);\n    }\n  }\n\n  if (!UIColor) return null;\n  return { border: br.color, shadow: sh.color };\n}\n\n// -------------------- CoreAnimation Spring Engine (120Hz, block-free) --------------------\n\nfunction makeAnim(keyPath, fromVal, toVal, cfg, keepFinal) {\n  if (cfg.bannerAnim === 'Off') return null;\n  const speed = cfg.animSpeed;\n  const stiff = cfg.springStiffness || 260;\n  const damp = cfg.springDamping || 17;\n  const CASpring = cls('CASpringAnimation');\n  const CABasic = cls('CABasicAnimation');\n  const CAMedia = cls('CAMediaTimingFunction');\n  let anim = null;\n\n  const useSpring =\n    cfg.bannerAnim === 'Spring Bounce' ||\n    cfg.bannerAnim === 'Snappy Pop' ||\n    cfg.bannerAnim === 'Elastic Jelly' ||\n    cfg.bannerAnim === 'Zoom Expand' ||\n    cfg.bannerAnim === 'Slide Drop';\n\n  if (CASpring && useSpring) {\n    anim = CASpring.animationWithKeyPath_(keyPath);\n    if (cfg.bannerAnim === 'Spring Bounce') {\n      anim.setMass_(1.0);\n      anim.setStiffness_(stiff);\n      anim.setDamping_(damp);\n      anim.setDuration_(speed * 1.35);\n    } else if (cfg.bannerAnim === 'Snappy Pop') {\n      anim.setMass_(0.85);\n      anim.setStiffness_(stiff * 1.45);\n      anim.setDamping_(damp * 1.25);\n      anim.setDuration_(speed);\n    } else if (cfg.bannerAnim === 'Elastic Jelly') {\n      anim.setMass_(1.0);\n      anim.setStiffness_(stiff * 0.95);\n      anim.setDamping_(Math.max(6, damp * 0.55));\n      anim.setDuration_(speed * 1.6);\n    } else if (cfg.bannerAnim === 'Slide Drop') {\n      anim.setMass_(1.0);\n      anim.setStiffness_(stiff * 1.1);\n      anim.setDamping_(Math.max(10, damp * 1.05));\n      anim.setDuration_(speed * 1.2);\n    } else {\n      anim.setMass_(1.0);\n      anim.setStiffness_(stiff * 1.15);\n      anim.setDamping_(damp * 1.1);\n      anim.setDuration_(speed * 1.15);\n    }\n  } else if (CABasic) {\n    anim = CABasic.animationWithKeyPath_(keyPath);\n    anim.setDuration_(speed);\n    if (CAMedia) {\n      try { anim.setTimingFunction_(CAMedia.functionWithName_('easeOut')); } catch (e) {}\n    }\n  }\n  if (!anim) return null;\n  anim.setFromValue_(fromVal);\n  anim.setToValue_(toVal);\n  anim.setFillMode_('both');\n  anim.setRemovedOnCompletion_(!keepFinal);\n  return anim;\n}\n\nconst BANNER_ANIM_KEYS = [\n  'na_exp_transform.scale.x', 'na_exp_transform.scale.y', 'na_exp_transform.translation.y',\n  'na_exp_opacity', 'na_exp_cornerRadius',\n  'na_col_transform.scale.x', 'na_col_transform.scale.y', 'na_col_transform.translation.y',\n  'na_col_opacity', 'na_col_cornerRadius',\n];\n\nfunction clearBannerAnimations() {\n  const outer = bannerShadowView ? bannerShadowView.layer() : null;\n  const inner = bannerCard ? bannerCard.layer() : null;\n  for (let i = 0; i < BANNER_ANIM_KEYS.length; i++) {\n    const k = BANNER_ANIM_KEYS[i];\n    if (outer) try { outer.removeAnimationForKey_(k); } catch (e) {}\n    if (inner) try { inner.removeAnimationForKey_(k); } catch (e) {}\n  }\n  if (bannerProgressView) {\n    try { bannerProgressView.layer().removeAnimationForKey_('na_prog'); } catch (e) {}\n  }\n}\n\nfunction animateExpandFromIsland(outerLayer, innerLayer, pillW, pillH, pillCenterY, targetW, targetH, targetCenterY, targetRadius, cfg) {\n  if (!outerLayer || cfg.bannerAnim === 'Off') return;\n  try {\n    let sx = Math.max(0.2, pillW / Math.max(1, targetW));\n    let sy = Math.max(0.2, pillH / Math.max(1, targetH));\n    let dy = pillCenterY - targetCenterY;\n    let startOpacity = 0.25;\n    if (cfg.bannerAnim === 'Zoom Expand') {\n      sx = 0.25;\n      sy = 0.25;\n    } else if (cfg.bannerAnim === 'Slide Drop') {\n      sx = 1.0;\n      sy = 1.0;\n      dy = -targetH;\n      startOpacity = 0.0;\n    }\n\n    const outerSpecs = [\n      ['transform.scale.x', sx, 1.0],\n      ['transform.scale.y', sy, 1.0],\n      ['transform.translation.y', dy, 0.0],\n      ['opacity', startOpacity, 1.0],\n    ];\n    for (let i = 0; i < outerSpecs.length; i++) {\n      const a = makeAnim(outerSpecs[i][0], outerSpecs[i][1], outerSpecs[i][2], cfg, false);\n      if (a) outerLayer.addAnimation_forKey_(a, 'na_exp_' + outerSpecs[i][0]);\n    }\n    if (innerLayer) {\n      const cr = makeAnim('cornerRadius', pillH / 2, targetRadius, cfg, false);\n      if (cr) innerLayer.addAnimation_forKey_(cr, 'na_exp_cornerRadius');\n    }\n  } catch (e) {}\n}\n\nfunction animateCollapseToIsland(outerLayer, innerLayer, pillW, pillH, pillCenterY, targetW, targetH, targetCenterY, targetRadius, cfg) {\n  if (!outerLayer || cfg.bannerAnim === 'Off') return;\n  try {\n    const sx = Math.max(0.2, pillW / Math.max(1, targetW));\n    const sy = Math.max(0.2, pillH / Math.max(1, targetH));\n    const dy = pillCenterY - targetCenterY;\n    const collapseCfg = {\n      bannerAnim: cfg.bannerAnim === 'Zoom Expand' ? 'Zoom Expand' : 'Smooth Ease',\n      animSpeed: Math.max(0.18, cfg.animSpeed * 0.7),\n      springStiffness: cfg.springStiffness,\n      springDamping: cfg.springDamping,\n    };\n    const outerSpecs = [\n      ['transform.scale.x', 1.0, sx],\n      ['transform.scale.y', 1.0, sy],\n      ['transform.translation.y', 0.0, dy],\n      ['opacity', 1.0, 0.0],\n    ];\n    for (let i = 0; i < outerSpecs.length; i++) {\n      const a = makeAnim(outerSpecs[i][0], outerSpecs[i][1], outerSpecs[i][2], collapseCfg, true);\n      if (a) outerLayer.addAnimation_forKey_(a, 'na_col_' + outerSpecs[i][0]);\n    }\n    if (innerLayer) {\n      const cr = makeAnim('cornerRadius', targetRadius, pillH / 2, collapseCfg, true);\n      if (cr) innerLayer.addAnimation_forKey_(cr, 'na_col_cornerRadius');\n    }\n  } catch (e) {}\n}\n\nfunction startProgressBarAnimation(cfg) {\n  if (!bannerProgressView) return;\n  const layer = bannerProgressView.layer();\n  if (!layer) return;\n  try { layer.removeAnimationForKey_('na_prog'); } catch (e) {}\n  if (!cfg.bannerShowProgress) {\n    bannerProgressView.setHidden_(true);\n    return;\n  }\n  bannerProgressView.setHidden_(false);\n  const CABasic = cls('CABasicAnimation');\n  const CAMedia = cls('CAMediaTimingFunction');\n  if (!CABasic) return;\n  try {\n    const anim = CABasic.animationWithKeyPath_('transform.scale.x');\n    anim.setFromValue_(1.0);\n    anim.setToValue_(0.0);\n    anim.setDuration_(Math.max(0.5, cfg.bannerDuration));\n    if (CAMedia) {\n      try { anim.setTimingFunction_(CAMedia.functionWithName_('linear')); } catch (e) {}\n    }\n    anim.setFillMode_('both');\n    anim.setRemovedOnCompletion_(false);\n    layer.addAnimation_forKey_(anim, 'na_prog');\n  } catch (e) {}\n}\n\n// -------------------- Overlay UI --------------------\n\nfunction foregroundScene() {\n  try {\n    const app = cls('UIApplication').sharedApplication();\n    const scenesObj = app.connectedScenes();\n    const scenes = Array.isArray(scenesObj) ? scenesObj : (scenesObj ? scenesObj.allObjects() : []);\n    let best = null, bestScore = -1;\n    for (let i = 0; i < scenes.length; i++) {\n      const s = scenes[i];\n      if (!s) continue;\n      let score = 0;\n      try {\n        if (Number(s.activationState()) === 0) score += 1;\n        const role = String(s.session().role() || '');\n        if (role.indexOf('Application') !== -1) score += 2;\n      } catch (e) {}\n      if (score > bestScore) { bestScore = score; best = s; }\n    }\n    return best;\n  } catch (e) {\n    return null;\n  }\n}\n\nfunction makeBadgeLabel(host) {\n  const lbl = cls('UILabel').alloc().init();\n  lbl.setClipsToBounds_(false);\n  lbl.setUserInteractionEnabled_(false);\n  lbl.setHidden_(true);\n  host.addSubview_(lbl);\n  return lbl;\n}\n\nfunction ensureOverlay() {\n  if (overlayWindow) return true;\n  const UIScreen = cls('UIScreen');\n  const UIWindow = cls('UIWindow');\n  const UIViewController = cls('UIViewController');\n  const UIView = cls('UIView');\n  const UILabel = cls('UILabel');\n  const UIImageView = cls('UIImageView');\n  const UIColor = cls('UIColor');\n  const UIFont = cls('UIFont');\n  if (!UIScreen || !UIWindow || !UIViewController || !UIView || !UILabel || !UIColor || !UIFont) return false;\n\n  const bounds = UIScreen.mainScreen().bounds();\n  const scene = foregroundScene();\n  overlayWindow = scene\n    ? UIWindow.alloc().initWithWindowScene_(scene)\n    : UIWindow.alloc().initWithFrame_(bounds);\n  overlayWindow.setFrame_(bounds);\n  overlayWindow.setWindowLevel_(100000000.0);\n  overlayWindow.setBackgroundColor_(UIColor.clearColor());\n  overlayWindow.setUserInteractionEnabled_(false);\n\n  overlayVC = UIViewController.alloc().init();\n  const host = overlayVC.view();\n  host.setBackgroundColor_(UIColor.clearColor());\n  host.setUserInteractionEnabled_(false);\n  overlayWindow.setRootViewController_(overlayVC);\n\n  // Layer 1: Pill outer 3D shadow wrapper + inner border/glow view\n  pillShadowView = UIView.alloc().init();\n  pillShadowView.setUserInteractionEnabled_(false);\n  pillShadowView.setBackgroundColor_(UIColor.clearColor());\n  host.addSubview_(pillShadowView);\n\n  pillView = UIView.alloc().init();\n  pillView.setUserInteractionEnabled_(false);\n  pillView.setBackgroundColor_(UIColor.clearColor());\n  pillShadowView.addSubview_(pillView);\n\n  leftLabel = makeBadgeLabel(host);\n  rightLabel = makeBadgeLabel(host);\n  bottomLabel = makeBadgeLabel(host);\n\n  // Layer 2: Expanded Dynamic Island Banner (outer 3D shadow + inner card)\n  bannerShadowView = UIView.alloc().init();\n  bannerShadowView.setUserInteractionEnabled_(false);\n  bannerShadowView.setBackgroundColor_(UIColor.clearColor());\n  bannerShadowView.setHidden_(true);\n  host.addSubview_(bannerShadowView);\n\n  bannerCard = UIView.alloc().init();\n  bannerCard.setUserInteractionEnabled_(false);\n  bannerCard.setBackgroundColor_(UIColor.colorWithRed_green_blue_alpha_(0.05, 0.05, 0.07, 0.96));\n  bannerShadowView.addSubview_(bannerCard);\n\n  if (UIImageView) {\n    bannerIconView = UIImageView.alloc().init();\n    bannerIconView.setClipsToBounds_(true);\n    bannerIconView.setContentMode_(2); // UIViewContentModeScaleAspectFill\n    bannerIconView.layer().setCornerRadius_(10);\n    bannerIconView.setHidden_(true);\n    bannerCard.addSubview_(bannerIconView);\n  }\n\n  bannerIconFallback = UILabel.alloc().init();\n  bannerIconFallback.setTextAlignment_(1);\n  bannerIconFallback.setClipsToBounds_(true);\n  bannerIconFallback.setBackgroundColor_(UIColor.colorWithRed_green_blue_alpha_(0.0, 0.58, 1.0, 1.0));\n  bannerIconFallback.setTextColor_(UIColor.whiteColor());\n  bannerIconFallback.setFont_(UIFont.systemFontOfSize_weight_(17, WEIGHT_MAP.bold));\n  bannerIconFallback.layer().setCornerRadius_(19);\n  bannerCard.addSubview_(bannerIconFallback);\n\n  bannerTitleLabel = UILabel.alloc().init();\n  bannerTitleLabel.setTextColor_(UIColor.whiteColor());\n  bannerTitleLabel.setFont_(UIFont.systemFontOfSize_weight_(13, WEIGHT_MAP.semibold));\n  bannerTitleLabel.setNumberOfLines_(1);\n  bannerCard.addSubview_(bannerTitleLabel);\n\n  bannerTimeLabel = UILabel.alloc().init();\n  bannerTimeLabel.setTextColor_(UIColor.colorWithRed_green_blue_alpha_(1, 1, 1, 0.58));\n  bannerTimeLabel.setFont_(UIFont.systemFontOfSize_weight_(10, WEIGHT_MAP.medium));\n  bannerTimeLabel.setTextAlignment_(2);\n  bannerTimeLabel.setNumberOfLines_(1);\n  bannerCard.addSubview_(bannerTimeLabel);\n\n  bannerBodyLabel = UILabel.alloc().init();\n  bannerBodyLabel.setTextColor_(UIColor.colorWithRed_green_blue_alpha_(1, 1, 1, 0.85));\n  bannerBodyLabel.setFont_(UIFont.systemFontOfSize_weight_(11.5, WEIGHT_MAP.regular));\n  bannerBodyLabel.setNumberOfLines_(2);\n  bannerCard.addSubview_(bannerBodyLabel);\n\n  bannerProgressView = UIView.alloc().init();\n  bannerProgressView.setUserInteractionEnabled_(false);\n  bannerProgressView.setBackgroundColor_(UIColor.colorWithRed_green_blue_alpha_(0, 0.898, 1, 0.9));\n  bannerProgressView.layer().setCornerRadius_(1.25);\n  try { bannerProgressView.layer().setAnchorPoint_([0, 0.5]); } catch (e) {}\n  bannerProgressView.setHidden_(true);\n  bannerCard.addSubview_(bannerProgressView);\n\n  overlayWindow.setHidden_(false);\n  whenGone(overlayWindow, 'setHidden:', 1);\n  return true;\n}\n\nfunction hostBounds() {\n  try {\n    const b = overlayVC && overlayVC.view() ? overlayVC.view().bounds() : null;\n    if (b && Number(b[2]) >= 10) return [Number(b[2]), Number(b[3])];\n  } catch (e) {}\n  try {\n    const b = cls('UIScreen').mainScreen().bounds();\n    return [Number(b[2]) || 390, Number(b[3]) || 844];\n  } catch (e) {\n    return [Number(device.width) || 390, Number(device.height) || 844];\n  }\n}\n\nfunction isValidIslandRect(r, hostW) {\n  if (!Array.isArray(r) || r.length < 4) return false;\n  const x = Number(r[0]), y = Number(r[1]), w = Number(r[2]), h = Number(r[3]);\n  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(w) || !Number.isFinite(h)) return false;\n  if (w < 80 || w > hostW - 10) return false;\n  if (h < 24 || h > 180) return false;\n  if (y < 2 || y > 60) return false;\n  if (Math.abs((x + w / 2) - hostW / 2) > 45) return false;\n  return true;\n}\n\nfunction probeViewRect(v, hostW) {\n  if (!v) return null;\n  try {\n    if (v.isHidden && v.isHidden()) return null;\n    if (v.alpha && Number(v.alpha()) <= 0.01) return null;\n  } catch (e) {}\n  try {\n    const r = v.convertRect_toView_(v.bounds(), null);\n    if (isValidIslandRect(r, hostW)) return [Number(r[0]), Number(r[1]), Number(r[2]), Number(r[3])];\n  } catch (e) {}\n  try {\n    const f = v.frame();\n    if (isValidIslandRect(f, hostW)) return [Number(f[0]), Number(f[1]), Number(f[2]), Number(f[3])];\n  } catch (e) {}\n  return null;\n}\n\nfunction detectLiveIslandFrame(hostW, force) {\n  const nowMs = Date.now();\n  if (!force && nowMs - lastIslandProbeAt < 500) return liveIslandRect;\n  lastIslandProbeAt = nowMs;\n  if (typeof views !== 'function') return liveIslandRect;\n\n  const names = ['SBSystemApertureContainerView', '_SBSystemApertureContainerView'];\n  let best = null;\n  let bestScore = -1;\n  for (let n = 0; n < names.length; n++) {\n    let found = [];\n    try { found = views(names[n]) || []; } catch (e) { found = []; }\n    for (let i = 0; i < found.length; i++) {\n      const r = probeViewRect(found[i], hostW);\n      if (!r) continue;\n      const isCompactPill = r[2] >= 100 && r[3] >= 30 && r[3] <= 50;\n      const score = (isCompactPill ? 100000 : 0) + (r[2] * r[3]);\n      if (score > bestScore) { bestScore = score; best = r; }\n    }\n    if (best) break;\n  }\n  if (best) liveIslandRect = best;\n  return liveIslandRect;\n}\n\nfunction fallbackIslandRect(hostW) {\n  let topInset = 0;\n  try {\n    if (overlayWindow && overlayWindow.safeAreaInsets) {\n      const insets = overlayWindow.safeAreaInsets();\n      if (Array.isArray(insets) && Number(insets[0]) >= 40) topInset = Number(insets[0]);\n    }\n  } catch (e) {}\n\n  let y = 11.33;\n  const w = 126.0;\n  const h = 36.67;\n  if (topInset >= 60.5) y = topInset - 48.0;\n  else if (topInset >= 54) y = topInset - 47.67;\n  else if (hostW === 402 || hostW === 440 || hostW === 420) y = 14.0;\n  return [(hostW - w) / 2, y, w, h];\n}\n\nfunction resolveIslandRect(cfg, hostW, forceProbe) {\n  if (cfg.autoAlign) {\n    detectLiveIslandFrame(hostW, forceProbe);\n    const base = liveIslandRect || fallbackIslandRect(hostW);\n    return [base[0] + cfg.offsetX, base[1] + cfg.offsetY, base[2], base[3]];\n  }\n  return [(hostW - cfg.width) / 2 + cfg.offsetX, cfg.pillTopY + cfg.offsetY, cfg.width, cfg.height];\n}\n\nfunction layoutBannerCard(cfg, hostW) {\n  if (!bannerShadowView || !bannerCard) return null;\n  const sc = cfg.elevationScale || 1.0;\n  const bw = Math.min(cfg.bannerWidth * sc, hostW - 16);\n  const bh = Math.round(cfg.bannerHeight * sc);\n  const bx = (hostW - bw) / 2 + cfg.offsetX;\n  const by = cfg.bannerTopOffset + cfg.offsetY;\n\n  bannerShadowView.setFrame_([bx, by, bw, bh]);\n  bannerCard.setFrame_([0, 0, bw, bh]);\n\n  const iconSize = Math.min(cfg.bannerIconSize, Math.max(20, bh - 16));\n  const iconX = 14;\n  const iconY = (bh - iconSize) / 2 + cfg.bannerIconOffsetY;\n  if (bannerIconView) {\n    bannerIconView.setFrame_([iconX, iconY, iconSize, iconSize]);\n    bannerIconView.layer().setCornerRadius_(Math.min(cfg.bannerIconRadius, iconSize / 2));\n  }\n  if (bannerIconFallback) {\n    bannerIconFallback.setFrame_([iconX, iconY, iconSize, iconSize]);\n    bannerIconFallback.layer().setCornerRadius_(Math.min(cfg.bannerIconRadius, iconSize / 2));\n  }\n\n  const UIFont = cls('UIFont');\n  if (UIFont) {\n    bannerTitleLabel.setFont_(UIFont.systemFontOfSize_weight_(cfg.bannerTitleSize, WEIGHT_MAP.semibold));\n    bannerBodyLabel.setFont_(UIFont.systemFontOfSize_weight_(cfg.bannerBodySize, WEIGHT_MAP.regular));\n  }\n  bannerBodyLabel.setNumberOfLines_(cfg.bannerMaxLines);\n\n  const alignCode = cfg.bannerTextAlign === 'Center' ? 1 : cfg.bannerTextAlign === 'Right' ? 2 : 0;\n  bannerTitleLabel.setTextAlignment_(alignCode);\n  bannerBodyLabel.setTextAlignment_(alignCode);\n\n  const baseTextX = iconX + iconSize + 12;\n  const textX = clamp(baseTextX + cfg.bannerTextOffsetX, 12, Math.max(12, bw - 80));\n  const timeW = 42;\n  const titleW = Math.max(48, bw - textX - timeW - 18);\n  const titleH = Math.ceil(cfg.bannerTitleSize * 1.35);\n  const bodyEstH = Math.ceil(cfg.bannerBodySize * 1.25 * Math.min(cfg.bannerMaxLines, 2));\n  const lineGap = cfg.bannerLineGap;\n  const baseTopY = Math.max(8, (bh - (titleH + lineGap + bodyEstH)) / 2 - (cfg.bannerShowProgress ? 2 : 0));\n  const textTopY = baseTopY + cfg.bannerTextOffsetY;\n  const bodyY = textTopY + titleH + lineGap;\n\n  bannerTitleLabel.setFrame_([textX, textTopY, titleW, titleH]);\n  bannerTimeLabel.setFrame_([bw - timeW - 16, textTopY + 2, timeW, 14]);\n  bannerBodyLabel.setFrame_([textX, bodyY, Math.max(48, bw - textX - 18), Math.max(18, bh - bodyY - (cfg.bannerShowProgress ? 7 : 5))]);\n\n  if (bannerProgressView) {\n    const px = Math.min(cfg.bannerRadius * 0.6, 22);\n    const pw = Math.max(20, bw - px * 2);\n    bannerProgressView.setFrame_([px, bh - 5.5, pw, 2.5]);\n  }\n  return [bx, by, bw, bh];\n}\n\nfunction applyBannerPalette(cfg, nowMs) {\n  if (!bannerCard) return;\n  const rawBorder = borderColorRGBA(cfg, nowMs);\n  const pal = resolveBannerPalette(cfg, rawBorder);\n  const bg = makeColor(pal.bg);\n  if (bg) bannerCard.setBackgroundColor_(bg);\n  bannerTitleLabel.setTextColor_(makeColor(pal.title));\n  bannerTimeLabel.setTextColor_(makeColor(pal.time));\n  bannerBodyLabel.setTextColor_(makeColor(pal.body));\n  if (bannerProgressView) {\n    const progRGBA = Array.isArray(rawBorder) ? rawBorder : [0.0, 0.898, 1.0, 0.9];\n    bannerProgressView.setBackgroundColor_(makeColor(progRGBA, 0.92));\n  }\n}\n\nfunction setIdlePillVisible(visible, cfg) {\n  const c = cfg || readConfig();\n  if (pillShadowView) pillShadowView.setHidden_(!(visible && c.showIdleFrame));\n  if (!visible) {\n    if (leftLabel) leftLabel.setHidden_(true);\n    if (rightLabel) rightLabel.setHidden_(true);\n    if (bottomLabel) bottomLabel.setHidden_(true);\n  }\n}\n\n// -------------------- Banner to Island Logic --------------------\n\nfunction extractNotification(req) {\n  if (!req) return null;\n  try {\n    const content = req.content();\n    if (!content) return null;\n    let header = '', title = '', subtitle = '', message = '', iconImg = null;\n    try { header = String(content.header() || ''); } catch (e) {}\n    try { title = String(content.title() || ''); } catch (e) {}\n    try { subtitle = String(content.subtitle() || ''); } catch (e) {}\n    try { message = String(content.message() || ''); } catch (e) {}\n    try {\n      const icons = content.icons();\n      const arr = Array.isArray(icons) ? icons : (icons && icons.count && icons.count() > 0 ? [icons.firstObject()] : []);\n      if (arr.length && arr[0]) iconImg = arr[0];\n    } catch (e) {}\n    if (!iconImg) {\n      try { const ic = content.icon(); if (ic) iconImg = ic; } catch (e) {}\n    }\n\n    const displayTitle = title || header || 'Thông báo';\n    const bodyParts = [];\n    if (subtitle) bodyParts.push(subtitle);\n    if (message) bodyParts.push(message);\n    const displayBody = bodyParts.join(' · ') || header || '';\n    if (!displayTitle && !displayBody) return null;\n    return { appName: header || displayTitle, title: displayTitle, body: displayBody, iconImg };\n  } catch (e) {\n    return null;\n  }\n}\n\nfunction hideIslandBanner(immediate) {\n  if (!bannerShadowView || !bannerCard) return;\n  const myToken = ++bannerToken;\n  const cfg = readConfig();\n  const [hostW] = hostBounds();\n  clearBannerAnimations();\n\n  if (immediate || cfg.bannerAnim === 'Off' || !bannerActive) {\n    bannerActive = false;\n    bannerCollapsing = false;\n    bannerShadowView.setHidden_(true);\n    bannerShadowView.setAlpha_(1.0);\n    setIdlePillVisible(isActive && !nativeBannerShowing, cfg);\n    return;\n  }\n\n  bannerCollapsing = true;\n  const island = resolveIslandRect(cfg, hostW, false);\n  const pillCenterY = island[1] + island[3] / 2;\n  const frame = lastBannerFrame || [0, cfg.bannerTopOffset + cfg.offsetY, Math.min(cfg.bannerWidth, hostW - 16), cfg.bannerHeight];\n  const bw = frame[2];\n  const bh = frame[3];\n  const targetCenterY = frame[1] + bh / 2;\n\n  bannerShadowView.setAlpha_(0.0);\n  animateCollapseToIsland(bannerShadowView.layer(), bannerCard.layer(), island[2], island[3], pillCenterY, bw, bh, targetCenterY, cfg.bannerRadius, cfg);\n\n  const delay = Math.max(0.18, cfg.animSpeed * 0.7) + 0.04;\n  after(delay, () => {\n    if (myToken !== bannerToken) return;\n    bannerActive = false;\n    bannerCollapsing = false;\n    bannerShadowView.setHidden_(true);\n    clearBannerAnimations();\n    bannerShadowView.setAlpha_(1.0);\n    setIdlePillVisible(isActive && !nativeBannerShowing, readConfig());\n    lastTextKey = '';\n    if (isActive) tick(true);\n  });\n}\n\nfunction showIslandBanner(info) {\n  if (!isActive || !info) return;\n  if (!ensureOverlay()) return;\n  const cfg = readConfig();\n  if (cfg.bannerMode === 'Off') return;\n\n  const [hostW, hostH] = hostBounds();\n  if (cfg.hideLandscape && hostW > hostH) return;\n\n  const myToken = ++bannerToken;\n  bannerActive = true;\n  bannerCollapsing = false;\n  lastBannerAppearanceKey = '';\n  lastNotifSig = String(info.title || info.appName || '') + '\\x1f' + String(info.body || '');\n  lastNotifShownAt = Date.now();\n\n  clearBannerAnimations();\n  const nowMs = Date.now();\n  setIdlePillVisible(false, cfg);\n  lastBannerFrame = layoutBannerCard(cfg, hostW);\n  applyBannerPalette(cfg, nowMs);\n  applyTwoLayerStyle(bannerShadowView.layer(), bannerCard.layer(), cfg, nowMs, cfg.bannerRadius, true);\n  startProgressBarAnimation(cfg);\n\n  const now = new Date();\n  bannerTitleLabel.setText_(String(info.title || info.appName || 'Thông báo'));\n  bannerTimeLabel.setText_(pad2(now.getHours()) + ':' + pad2(now.getMinutes()));\n  bannerBodyLabel.setText_(String(info.body || ''));\n\n  if (info.iconImg && bannerIconView) {\n    try {\n      bannerIconView.setImage_(info.iconImg);\n      bannerIconView.setHidden_(false);\n      if (bannerIconFallback) bannerIconFallback.setHidden_(true);\n    } catch (e) {\n      bannerIconView.setHidden_(true);\n      if (bannerIconFallback) {\n        bannerIconFallback.setText_(String(info.appName || info.title || 'N').trim().charAt(0).toUpperCase() || 'N');\n        bannerIconFallback.setHidden_(false);\n      }\n    }\n  } else {\n    if (bannerIconView) bannerIconView.setHidden_(true);\n    if (bannerIconFallback) {\n      bannerIconFallback.setText_(String(info.appName || info.title || 'N').trim().charAt(0).toUpperCase() || 'N');\n      bannerIconFallback.setHidden_(false);\n    }\n  }\n\n  overlayWindow.setHidden_(false);\n  bannerShadowView.setAlpha_(1.0);\n  bannerShadowView.setHidden_(false);\n\n  const island = resolveIslandRect(cfg, hostW, false);\n  const pillCenterY = island[1] + island[3] / 2;\n  const frame = lastBannerFrame || [0, cfg.bannerTopOffset + cfg.offsetY, Math.min(cfg.bannerWidth, hostW - 16), cfg.bannerHeight];\n  const targetCenterY = frame[1] + frame[3] / 2;\n  animateExpandFromIsland(bannerShadowView.layer(), bannerCard.layer(), island[2], island[3], pillCenterY, frame[2], frame[3], targetCenterY, cfg.bannerRadius, cfg);\n\n  after(cfg.bannerDuration, () => {\n    if (myToken !== bannerToken) return;\n    hideIslandBanner(false);\n  });\n}\n\nfunction triggerTestBanner() {\n  showIslandBanner({\n    appName: 'NiceAperture',\n    title: 'NiceAperture · Dynamic Island',\n    body: 'Thông báo bung từ Đảo với hiệu ứng 3D Shadow & Spring!',\n    iconImg: null,\n  });\n}\n\nfunction morphNativeBannerView(vc, expanding) {\n  try {\n    const view = vc.view();\n    if (!view) return;\n    const cfg = readConfig();\n    const layer = view.layer();\n    if (!layer) return;\n\n    if (expanding) {\n      nativeBannerShowing = true;\n      setIdlePillVisible(false, cfg);\n      const [hostW] = hostBounds();\n      const island = resolveIslandRect(cfg, hostW, false);\n      const b = view.bounds();\n      const targetW = Number(b[2]) || cfg.bannerWidth;\n      const targetH = Number(b[3]) || cfg.bannerHeight;\n      const targetTopY = cfg.autoAlign ? Math.max(cfg.bannerTopOffset + cfg.offsetY, island[1] - 2.0) : cfg.bannerTopOffset + cfg.offsetY;\n      const nowMs = Date.now();\n      lastBannerAppearanceKey = '';\n      applyTwoLayerStyle(layer, layer, cfg, nowMs, cfg.bannerRadius, true);\n      animateExpandFromIsland(layer, layer, island[2], island[3], island[1] + island[3] / 2, targetW, targetH, targetTopY + targetH / 2, cfg.bannerRadius, cfg);\n    } else {\n      nativeBannerShowing = false;\n      if (!bannerActive) setIdlePillVisible(isActive, cfg);\n    }\n  } catch (e) {}\n}\n\n// -------------------- Idle Pill Layout & Loop --------------------\n\nfunction updateBadge(label, cfg, text, align, now) {\n  if (!label) return [0, 0];\n  if (!text) { label.setHidden_(true); return [0, 0]; }\n  const segs = parseCode(text, now, cfg.lang);\n  if (!segs.length) { label.setHidden_(true); return [0, 0]; }\n  const attr = buildAttributedString(cfg, segs, align);\n  if (!attr) { label.setHidden_(true); return [0, 0]; }\n  label.setTextColor_(adaptiveColor || cls('UIColor').whiteColor());\n  label.setNumberOfLines_(countLines(segs));\n  label.setTextAlignment_(align);\n  label.setAttributedText_(attr);\n  label.setHidden_(false);\n  const fit = label.sizeThatFits_([260, 120]);\n  return [Math.ceil(Number(fit[0]) || 0) + 4, Math.ceil(Number(fit[1]) || 0) + 2];\n}\n\nfunction layoutIdlePill(cfg, hostW, island, leftSize, rightSize, bottomSize) {\n  const pad = cfg.showIdleFrame && cfg.autoAlign && cfg.borderStyle !== 'Off' && cfg.borderWidth > 0 ? cfg.borderWidth : 0;\n  const pillX = island[0] - pad;\n  const pillY = island[1] - pad;\n  const pillW = island[2] + pad * 2;\n  const pillH = island[3] + pad * 2;\n\n  if (cfg.showIdleFrame) {\n    pillShadowView.setFrame_([pillX, pillY, pillW, pillH]);\n    pillView.setFrame_([0, 0, pillW, pillH]);\n    const bgAlpha = cfg.pillBgAlpha;\n    const UIColor = cls('UIColor');\n    pillView.setBackgroundColor_(bgAlpha > 0.001 ? UIColor.colorWithRed_green_blue_alpha_(0, 0, 0, bgAlpha) : UIColor.clearColor());\n  }\n\n  if (leftSize[0] > 0) leftLabel.setFrame_([pillX - leftSize[0] - 6, pillY + (pillH - leftSize[1]) / 2, leftSize[0], leftSize[1]]);\n  if (rightSize[0] > 0) rightLabel.setFrame_([pillX + pillW + 6, pillY + (pillH - rightSize[1]) / 2, rightSize[0], rightSize[1]]);\n  if (bottomSize[0] > 0) bottomLabel.setFrame_([(hostW - bottomSize[0]) / 2 + cfg.offsetX, pillY + pillH + 3, bottomSize[0], bottomSize[1]]);\n}\n\nfunction keepSceneAlive(nowMs) {\n  if (!overlayWindow || nowMs - sceneCheckAt < 2000) return;\n  sceneCheckAt = nowMs;\n  try {\n    let scene = overlayWindow.windowScene();\n    const lost = !scene || Number(scene.activationState()) === -1;\n    const hidden = Boolean(overlayWindow.isHidden());\n    if (!lost && !hidden) return;\n    if (lost) {\n      scene = foregroundScene();\n      if (scene) overlayWindow.setWindowScene_(scene);\n    }\n    overlayWindow.setHidden_(false);\n  } catch (e) {}\n}\n\nfunction textRenderKey(cfg, now) {\n  const nowMs = now.getTime();\n  const l = cfg.leftText ? parseCode(cfg.leftText, now, cfg.lang).map(s => s.text).join('') : '';\n  const r = cfg.rightText ? parseCode(cfg.rightText, now, cfg.lang).map(s => s.text).join('') : '';\n  const b = cfg.bottomText ? parseCode(cfg.bottomText, now, cfg.lang).map(s => s.text).join('') : '';\n  return [cfg.lang, cfg.fontSize, adaptiveColorKey, cfg.leftText, cfg.rightText, cfg.bottomText, l, r, b].join('\\x1f') + '|' + Math.floor(nowMs / 1000);\n}\n\nfunction tick(force) {\n  if (!isActive) return;\n  if (!ensureOverlay()) return;\n\n  const now = new Date();\n  const nowMs = now.getTime();\n  const cfg = readConfig();\n  const [hostW, hostH] = hostBounds();\n\n  if (cfg.hideLandscape && hostW > hostH) {\n    try { overlayWindow.setHidden_(true); } catch (e) {}\n    return;\n  }\n\n  keepSceneAlive(nowMs);\n  try { overlayWindow.setHidden_(false); } catch (e) {}\n\n  if (bannerActive) {\n    applyBannerPalette(cfg, nowMs);\n    applyTwoLayerStyle(bannerShadowView.layer(), bannerCard.layer(), cfg, nowMs, cfg.bannerRadius, true);\n    return;\n  }\n  if (nativeBannerShowing) return;\n\n  const island = resolveIslandRect(cfg, hostW, force);\n  const pad = cfg.showIdleFrame && cfg.autoAlign && cfg.borderStyle !== 'Off' && cfg.borderWidth > 0 ? cfg.borderWidth : 0;\n  const pillRadius = (island[3] + pad * 2) / 2;\n\n  if (cfg.showIdleFrame) {\n    pillShadowView.setHidden_(false);\n    applyTwoLayerStyle(pillShadowView.layer(), pillView.layer(), cfg, nowMs, pillRadius, false);\n  } else {\n    pillShadowView.setHidden_(true);\n  }\n\n  const tk = textRenderKey(cfg, now);\n  const textChanged = force || tk !== lastTextKey;\n  if (textChanged) {\n    lastTextKey = tk;\n    cachedSizes.left = updateBadge(leftLabel, cfg, cfg.leftText, 2, now);\n    cachedSizes.right = updateBadge(rightLabel, cfg, cfg.rightText, 0, now);\n    cachedSizes.bottom = updateBadge(bottomLabel, cfg, cfg.bottomText, 1, now);\n  }\n\n  const lk = [\n    hostW, hostH, cfg.showIdleFrame, cfg.autoAlign, cfg.borderWidth, cfg.borderStyle,\n    island.map(v => v.toFixed(2)).join(','), cfg.offsetX, cfg.offsetY, cfg.pillBgAlpha,\n    cachedSizes.left.join(','), cachedSizes.right.join(','), cachedSizes.bottom.join(','),\n  ].join('|');\n  if (force || textChanged || lk !== lastLayoutKey) {\n    lastLayoutKey = lk;\n    layoutIdlePill(cfg, hostW, island, cachedSizes.left, cachedSizes.right, cachedSizes.bottom);\n  }\n}\n\n// -------------------- Hooks --------------------\n\nfunction extractStyleColor(attributes) {\n  if (!attributes) return null;\n  try { const c = attributes.textColor(); if (c) return c; } catch (e) {}\n  try { const c = attributes.valueForKey_('textColor'); if (c) return c; } catch (e) {}\n  return null;\n}\n\nif (cls('STUIStatusBarStringView')) {\n  hook('STUIStatusBarStringView', 'applyStyleAttributes:', (self, orig, arg1) => {\n    orig();\n    if (!arg1) return;\n    const nowMs = Date.now();\n    if (nowMs - lastAdaptiveCheck < 200) return;\n    lastAdaptiveCheck = nowMs;\n    const c = extractStyleColor(arg1);\n    if (!c) return;\n    const desc = String(c);\n    if (desc === adaptiveColorKey) return;\n    adaptiveColor = c;\n    adaptiveColorKey = desc;\n    if (leftLabel) try { leftLabel.setTextColor_(c); } catch (e) {}\n    if (rightLabel) try { rightLabel.setTextColor_(c); } catch (e) {}\n    if (bottomLabel) try { bottomLabel.setTextColor_(c); } catch (e) {}\n    lastPillAppearanceKey = '';\n    if (isActive) tick(true);\n  });\n}\n\nif (cls('SBSystemApertureContainerView')) {\n  hook('SBSystemApertureContainerView', 'layoutSubviews', (self, orig) => {\n    orig();\n    if (!isActive) return;\n    const nowMs = Date.now();\n    if (nowMs - lastHookProbeAt < 100) return;\n    lastHookProbeAt = nowMs;\n    const [hostW] = hostBounds();\n    const r = probeViewRect(self, hostW);\n    if (!r) return;\n    const changed = !liveIslandRect ||\n      Math.abs(r[0] - liveIslandRect[0]) > 0.25 ||\n      Math.abs(r[1] - liveIslandRect[1]) > 0.25 ||\n      Math.abs(r[2] - liveIslandRect[2]) > 0.25 ||\n      Math.abs(r[3] - liveIslandRect[3]) > 0.25;\n    if (changed) {\n      liveIslandRect = r;\n      lastLayoutKey = '';\n      if (!bannerActive && !nativeBannerShowing) tick(false);\n    }\n  });\n}\n\nfunction sameRemoteObj(a, b, hashA) {\n  if (!a || !b) return false;\n  if (a === b) return true;\n  try { if (a.isEqual_ && a.isEqual_(b)) return true; } catch (e) {}\n  try {\n    const hb = b.hash ? Number(b.hash()) : 0;\n    if (hashA && hb && hashA === hb) return true;\n  } catch (e) {}\n  return false;\n}\n\nfunction isBannerShortLookVC(vc) {\n  if (!vc) return false;\n  try {\n    const del = vc.delegate ? vc.delegate() : null;\n    if (del) {\n      const desc = String(del);\n      if (desc.indexOf('List') !== -1 || desc.indexOf('History') !== -1) return false;\n      if (desc.indexOf('Banner') !== -1) return true;\n    }\n  } catch (e) {}\n  return (Date.now() - lastNotifPostedAt < 2500) || bannerActive;\n}\n\nfunction restoreActiveNativeBanner() {\n  if (activeShortLookView) {\n    try { activeShortLookView.setAlpha_(1.0); } catch (e) {}\n    try { activeShortLookView.setHidden_(false); } catch (e) {}\n  }\n  activeShortLookVC = null;\n  activeShortLookView = null;\n  activeShortLookHash = 0;\n}\n\nfunction triggerQuickReplyOnVC(vc) {\n  const target = vc || activeShortLookVC;\n  if (!target) return false;\n  try {\n    const v = target.view ? target.view() : null;\n    if (v) { v.setHidden_(false); v.setAlpha_(1.0); }\n  } catch (e) {}\n  if (activeShortLookView) {\n    try { activeShortLookView.setHidden_(false); activeShortLookView.setAlpha_(1.0); } catch (e) {}\n  }\n  longLookActive = true;\n  hideIslandBanner(true);\n\n  try {\n    const mgr = target.clickPresentationInteractionManager ? target.clickPresentationInteractionManager() : null;\n    if (mgr && mgr.respondsToSelector_ && mgr.respondsToSelector_('presentIfPossible:')) {\n      mgr.presentIfPossible_(null);\n      return true;\n    }\n  } catch (e) {}\n  try {\n    if (target.respondsToSelector_ && target.respondsToSelector_('presentLongLookAnimated:completion:')) {\n      target.presentLongLookAnimated_completion_(true, null);\n      return true;\n    }\n  } catch (e) {}\n  try {\n    if (target.respondsToSelector_ && target.respondsToSelector_('_presentLongLookForScrollAnimated:')) {\n      target._presentLongLookForScrollAnimated_(true);\n      return true;\n    }\n  } catch (e) {}\n  try {\n    if (target.respondsToSelector_ && target.respondsToSelector_('presentLongLookForScrollAnimated:')) {\n      target.presentLongLookForScrollAnimated_(true);\n      return true;\n    }\n  } catch (e) {}\n  longLookActive = false;\n  return false;\n}\n\n// Notification destination hook (fires right as a banner notification is posted)\nif (cls('SBNotificationBannerDestination')) {\n  hook('SBNotificationBannerDestination', 'postNotificationRequest:', (self, orig, req) => {\n    orig();\n    if (!isActive) return;\n    const cfg = readConfig();\n    if (cfg.bannerMode === 'Island Capsule') {\n      const info = extractNotification(req);\n      if (info) {\n        lastNotifPostedAt = Date.now();\n        longLookActive = false;\n        showIslandBanner(info);\n      }\n    }\n  });\n\n  hook('SBNotificationBannerDestination', 'notificationViewController:executeAction:forNotificationRequest:withParameters:completion:', (self, orig, vc, action, req, params, completion) => {\n    if (isActive && !longLookActive) {\n      const cfg = readConfig();\n      if (cfg.bannerMode !== 'Off' && cfg.bannerTapAction === 'Quick Reply') {\n        let isDefault = false;\n        try {\n          const defAct = req && req.defaultAction ? req.defaultAction() : null;\n          if (defAct && action) {\n            isDefault = action === defAct || Boolean(action.isEqual_ && action.isEqual_(defAct));\n          }\n        } catch (e) {}\n        if (isDefault && triggerQuickReplyOnVC(vc || activeShortLookVC)) {\n          return;\n        }\n      }\n    }\n    orig();\n  });\n}\n\n// ShortLook banner view controller hooks (keep native view touchable at alpha=0.02 in Island Capsule mode)\nif (cls('NCNotificationShortLookViewController')) {\n  hook('NCNotificationShortLookViewController', 'viewWillAppear:', (self, orig, animated) => {\n    orig();\n    if (!isActive) return;\n    if (!isBannerShortLookVC(self)) return;\n    const cfg = readConfig();\n    if (cfg.bannerMode === 'Island Capsule') {\n      try {\n        const v = self.view();\n        if (v) {\n          activeShortLookVC = self;\n          activeShortLookView = v;\n          try { activeShortLookHash = self.hash ? Number(self.hash()) : 0; } catch (e) { activeShortLookHash = 0; }\n          v.setHidden_(false);\n          if (v.setUserInteractionEnabled_) v.setUserInteractionEnabled_(true);\n          v.setAlpha_(longLookActive ? 1.0 : 0.02);\n        }\n      } catch (e) {}\n      if (Date.now() - lastNotifPostedAt > 1500) {\n        let req = null;\n        try { req = self.notificationRequest(); } catch (e) {}\n        const info = extractNotification(req);\n        if (info) {\n          const sig = String(info.title || info.appName || '') + '\\x1f' + String(info.body || '');\n          const isDup = sig === lastNotifSig && (Date.now() - lastNotifShownAt < cfg.bannerDuration * 1000 + 2500);\n          if (!isDup) {\n            longLookActive = false;\n            showIslandBanner(info);\n          }\n        }\n      }\n    } else if (cfg.bannerMode === 'Morph Native') {\n      morphNativeBannerView(self, true);\n    }\n  });\n\n  hook('NCNotificationShortLookViewController', 'viewDidAppear:', (self, orig, animated) => {\n    orig();\n    if (!isActive || longLookActive || !bannerActive) return;\n    if (!sameRemoteObj(activeShortLookVC, self, activeShortLookHash)) return;\n    const cfg = readConfig();\n    if (cfg.bannerMode === 'Island Capsule') {\n      try {\n        const v = self.view();\n        if (v) v.setAlpha_(0.02);\n      } catch (e) {}\n    }\n  });\n\n  hook('NCNotificationShortLookViewController', 'viewWillDisappear:', (self, orig, animated) => {\n    orig();\n    if (!isActive) return;\n    const cfg = readConfig();\n    if (sameRemoteObj(activeShortLookVC, self, activeShortLookHash)) {\n      restoreActiveNativeBanner();\n      if (bannerActive && !bannerCollapsing && !longLookActive) {\n        hideIslandBanner(false);\n      }\n    }\n    if (cfg.bannerMode === 'Morph Native') {\n      morphNativeBannerView(self, false);\n    }\n  });\n\n  try {\n    hook('NCNotificationShortLookViewController', '_presentLongLookForScrollAnimated:', (self, orig, animated) => {\n      try {\n        const v = self.view();\n        if (v) { v.setHidden_(false); v.setAlpha_(1.0); }\n      } catch (e) {}\n      longLookActive = true;\n      hideIslandBanner(true);\n      orig();\n    });\n  } catch (e) {}\n\n  try {\n    hook('NCNotificationShortLookViewController', 'presentLongLookAnimated:completion:', (self, orig, animated, completion) => {\n      try {\n        const v = self.view();\n        if (v) { v.setHidden_(false); v.setAlpha_(1.0); }\n      } catch (e) {}\n      longLookActive = true;\n      hideIslandBanner(true);\n      orig();\n    });\n  } catch (e) {}\n}\n\nif (cls('NCNotificationLongLookViewController')) {\n  hook('NCNotificationLongLookViewController', 'viewWillAppear:', (self, orig, animated) => {\n    orig();\n    if (!isActive) return;\n    longLookActive = true;\n    restoreActiveNativeBanner();\n    hideIslandBanner(true);\n  });\n\n  hook('NCNotificationLongLookViewController', 'viewDidDisappear:', (self, orig, animated) => {\n    orig();\n    if (!isActive) return;\n    longLookActive = false;\n    if (!bannerActive && !nativeBannerShowing) {\n      setIdlePillVisible(isActive, readConfig());\n    }\n  });\n}\n\n// -------------------- Lifecycle --------------------\n\nonPrefs(() => {\n  const cfg = readConfig();\n  const shouldTest = cfg.testBanner && !lastTestBanner;\n  lastTestBanner = cfg.testBanner;\n\n  lastPillAppearanceKey = '';\n  lastBannerAppearanceKey = '';\n  lastTextKey = '';\n  lastLayoutKey = '';\n  if (!isActive) return;\n\n  if (shouldTest) {\n    triggerTestBanner();\n    return;\n  }\n  if (cfg.bannerMode === 'Off' && bannerActive) {\n    hideIslandBanner(true);\n  }\n  tick(true);\n});\n\nonSwitch(on => {\n  isActive = Boolean(on);\n  if (!isActive) {\n    ++bannerToken;\n    bannerActive = false;\n    bannerCollapsing = false;\n    nativeBannerShowing = false;\n    longLookActive = false;\n    restoreActiveNativeBanner();\n    if (bannerShadowView) try { bannerShadowView.setHidden_(true); } catch (e) {}\n    if (pillShadowView) try { pillShadowView.setHidden_(true); } catch (e) {}\n    if (overlayWindow) try { overlayWindow.setHidden_(true); } catch (e) {}\n    return;\n  }\n  lastPillAppearanceKey = '';\n  lastBannerAppearanceKey = '';\n  lastTextKey = '';\n  lastLayoutKey = '';\n  tick(true);\n});\n\nafter(0.6, () => {\n  lastTestBanner = Boolean(pref('testBanner'));\n  if (isActive) tick(true);\n});\nevery(0.25, () => tick(false));\n\nif (typeof module !== 'undefined' && module.exports) {\n  module.exports = {\n    PRESETS,\n    parseColor,\n    parseCode,\n    borderColorRGBA,\n    resolveBannerPalette,\n    solarToLunarVN,\n    readConfig,\n    resolveIslandRect,\n    fallbackIslandRect,\n    showIslandBanner,\n    hideIslandBanner,\n    triggerQuickReplyOnVC,\n    triggerTestBanner,\n    tick,\n  };\n}\n"
+}

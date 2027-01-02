@@ -691,24 +691,15 @@ static NSDictionary<NSString *, NSDictionary *> *na_preset_values(void) {
         } else _naBottomLabel.hidden = YES;
     } else {
         CGFloat rawW = MAX(220, [self naNum:@"bannerWidth" fallback:340]);
-        CGFloat rawH = MAX(64, [self naNum:@"bannerHeight" fallback:108]);
-        BOOL autoAlign = [self naVal:@"autoAlign"] ? [[self naVal:@"autoAlign"] boolValue] : YES;
-        CGFloat topOff = [self naNum:@"bannerTopOffset" fallback:10];
-        BOOL hasCutout = autoAlign || topOff < 48.0;
-        CGFloat contentTop = hasCutout ? 43.0 : 10.0;
+        CGFloat rawH = MAX(54, [self naNum:@"bannerHeight" fallback:74]);
         CGFloat titleRaw = MAX(10.0, [self naNum:@"bannerTitleSize" fallback:13]);
         CGFloat bodyRaw = MAX(9.0, [self naNum:@"bannerBodySize" fallback:11.5]);
         NSInteger maxLines = MAX(1, MIN(4, (NSInteger)llround([self naNum:@"bannerMaxLines" fallback:2])));
         CGFloat iconRaw = [self naNum:@"bannerIconSize" fallback:38];
         BOOL showProg = [[self naVal:@"bannerShowProgress"] boolValue];
-        CGFloat bottomPadRaw = showProg ? 16.0 : 12.0;
-        CGFloat titleHRaw = ceil(titleRaw * 1.35);
-        CGFloat bodyEstRaw = ceil(bodyRaw * 1.3 * MIN(maxLines, 2));
-        CGFloat contentHRaw = MAX(iconRaw, titleHRaw + bodyEstRaw + 3.0);
-        CGFloat effRawH = MAX(rawH, ceil(contentTop + contentHRaw + bottomPadRaw));
 
-        CGFloat sc = MIN(1.0, MIN((stageB.size.width - 30.0) / rawW, (stageB.size.height - 20.0) / effRawH));
-        CGFloat bw = rawW * sc, bh = effRawH * sc;
+        CGFloat sc = MIN(1.0, MIN((stageB.size.width - 30.0) / rawW, (stageB.size.height - 20.0) / rawH));
+        CGFloat bw = rawW * sc, bh = rawH * sc;
         CGFloat bx = (stageB.size.width - bw) / 2.0;
         CGFloat by = (stageB.size.height - bh) / 2.0;
         CGFloat bRadius = [self naNum:@"bannerRadius" fallback:32] * sc;
@@ -717,12 +708,7 @@ static NSDictionary<NSString *, NSDictionary *> *na_preset_values(void) {
         _naBannerCard.frame = CGRectMake(0, 0, bw, bh);
         [self naApplyTwoLayerStyleToOuter:_naBannerShadow.layer inner:_naBannerCard.layer radius:bRadius scale:sc nowMs:nowMs];
 
-        _naBannerCutout.hidden = !hasCutout;
-        if (hasCutout) {
-            CGFloat cw = 126.0 * sc, ch = 36.67 * sc;
-            _naBannerCutout.frame = CGRectMake((bw - cw) / 2.0, 2.0 * sc, cw, ch);
-            _naBannerCutout.layer.cornerRadius = ch / 2.0;
-        }
+        _naBannerCutout.hidden = YES;
 
         NSString *bgStyle = [self naStr:@"bannerBgStyle" fallback:@"OLED Black"];
         CGFloat bgAlpha = MAX(0.3, MIN(1.0, [self naNum:@"bannerBgAlpha" fallback:0.95]));
@@ -755,13 +741,10 @@ static NSDictionary<NSString *, NSDictionary *> *na_preset_values(void) {
             _naBannerBody.textColor = [UIColor colorWithWhite:1.0 alpha:0.85];
         }
 
-        CGFloat cTop = contentTop * sc;
-        CGFloat bPad = bottomPadRaw * sc;
-        CGFloat availH = MAX(12.0, bh - cTop - bPad);
-        CGFloat iconSz = iconRaw * sc;
+        CGFloat iconSz = MIN(iconRaw * sc, MAX(16.0, bh - 12.0 * sc));
         CGFloat iconX = 14.0 * sc;
         CGFloat iconOffY = [self naNum:@"bannerIconOffsetY" fallback:0] * sc;
-        CGFloat iconY = cTop + MAX(0.0, (availH - iconSz) / 2.0) + iconOffY;
+        CGFloat iconY = (bh - iconSz) / 2.0 + iconOffY;
         _naBannerIcon.frame = CGRectMake(iconX, iconY, iconSz, iconSz);
         _naBannerIcon.layer.cornerRadius = MIN([self naNum:@"bannerIconRadius" fallback:11] * sc, iconSz / 2.0);
         _naBannerIcon.font = [UIFont systemFontOfSize:MAX(10, iconSz * 0.45) weight:UIFontWeightBold];
@@ -790,18 +773,18 @@ static NSDictionary<NSString *, NSDictionary *> *na_preset_values(void) {
         CGFloat textX = MAX(10.0 * sc, MIN(MAX(10.0 * sc, bw - 60.0 * sc), baseTextX + textOffX));
         CGFloat timeW = 38.0 * sc;
         CGFloat titleH = ceil(titleSz * 1.35);
-        CGFloat bodyEstH = ceil(bodySz * 1.3 * MIN(maxLines, 2));
-        CGFloat textBlockH = titleH + lineGap + bodyEstH;
-        CGFloat topY = cTop + MAX(0.0, (availH - textBlockH) / 2.0) + textOffY;
+        CGFloat bodyEstH = ceil(bodySz * 1.25 * MIN(maxLines, 2));
+        CGFloat baseTopY = MAX(6.0 * sc, (bh - (titleH + lineGap + bodyEstH)) / 2.0 - (showProg ? 2.0 * sc : 0.0));
+        CGFloat topY = baseTopY + textOffY;
         CGFloat bodyY = topY + titleH + lineGap;
         _naBannerTitle.frame = CGRectMake(textX, topY, MAX(36, bw - textX - timeW - 14 * sc), titleH);
         _naBannerTime.frame = CGRectMake(bw - timeW - 12 * sc, topY + 1, timeW, 14 * sc);
-        _naBannerBody.frame = CGRectMake(textX, bodyY, MAX(36, bw - textX - 14 * sc), MAX(14, bh - bPad - bodyY));
+        _naBannerBody.frame = CGRectMake(textX, bodyY, MAX(36, bw - textX - 14 * sc), MAX(14, bh - bodyY - (showProg ? 6.0 * sc : 4.0 * sc)));
 
         _naBannerProgress.hidden = !showProg;
         _naBannerProgress.backgroundColor = _naLastBorderColor ? [_naLastBorderColor colorWithAlphaComponent:0.92] : [UIColor colorWithRed:0 green:0.898 blue:1 alpha:0.92];
         CGFloat px = MIN(bRadius * 0.6, 20.0 * sc);
-        _naBannerProgress.frame = CGRectMake(px, bh - MAX(5.0, 7.0 * sc), MAX(16, bw - px * 2), 2.5);
+        _naBannerProgress.frame = CGRectMake(px, bh - MAX(4.0, 5.5 * sc), MAX(16, bw - px * 2), 2.5);
     }
 }
 - (void)refreshNiceAperturePreview {
