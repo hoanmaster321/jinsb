@@ -83,7 +83,7 @@
 @end
 
 // ---------------- one tweak's settings ----------------
-@interface TweakPrefsViewController () <UITextFieldDelegate, UITextViewDelegate>
+@interface TweakPrefsViewController () <UITextFieldDelegate, UITextViewDelegate, UIColorPickerViewControllerDelegate>
 @property (nonatomic, copy) NSString *tweak;
 @end
 
@@ -96,6 +96,11 @@
     UIButton *_templatesButton;
     NSMutableDictionary<NSString *, NSString *> *_liveText;
     NSMutableDictionary<NSString *, UIView *> *_swatches;
+    NSMutableDictionary<NSString *, UITextField *> *_colorFields;
+    NSString *_colorPickerKey;
+    BOOL _colorPickerIncludeHash;
+    BOOL _colorPickerDidChange;
+    BOOL _colorPickerChangedStyle;
     NSTimer *_previewTimer;
     // NiceAperture interactive live preview views
     NSInteger _naPreviewMode; // 0 = Idle, 1 = Banner
@@ -132,6 +137,7 @@
         _liveText = [NSMutableDictionary dictionary];
         _codeViews = [NSMutableDictionary dictionary];
         _swatches = [NSMutableDictionary dictionary];
+        _colorFields = [NSMutableDictionary dictionary];
         self.title = tweak;
     }
     return self;
@@ -941,6 +947,59 @@ static UIFont *nicebar_preview_font(CGFloat size, UIFontWeight weight, BOOL ital
     } @catch (__unused NSException *e) {}
     return [UIFont italicSystemFontOfSize:size];
 }
+static BOOL is_color_pref_row(NSDictionary *r) {
+    NSString *key = [r[@"key"] lowercaseString];
+    if (!key.length) return NO;
+    return [key isEqualToString:@"color"] || [key isEqualToString:@"colour"]
+        || [key hasSuffix:@"color"] || [key hasSuffix:@"colour"];
+}
+static BOOL color_pref_uses_hash(NSDictionary *r) {
+    NSString *def = [[r[@"default"] description] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (def.length == 6 && ![def hasPrefix:@"#"]) {
+        NSCharacterSet *hexSet = [NSCharacterSet characterSetWithCharactersInString:@"0123456789abcdefABCDEF"];
+        if ([[def stringByTrimmingCharactersInSet:hexSet] length] == 0) return NO;
+    }
+    return YES;
+}
+static NSString *hex_string_from_color(UIColor *color, BOOL includeHash) {
+    CGFloat r = 0, g = 0, b = 0;
+    BOOL ok = NO;
+    if (color) {
+        CGColorSpaceRef srgb = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+        if (srgb) {
+            CGColorRef converted = CGColorCreateCopyByMatchingToColorSpace(srgb, kCGRenderingIntentDefault, color.CGColor, NULL);
+            if (converted) {
+                size_t count = CGColorGetNumberOfComponents(converted);
+                const CGFloat *comps = CGColorGetComponents(converted);
+                if (comps && count >= 3) {
+                    r = comps[0]; g = comps[1]; b = comps[2];
+                    ok = YES;
+                } else if (comps && count >= 1) {
+                    r = g = b = comps[0];
+                    ok = YES;
+                }
+                CGColorRelease(converted);
+            }
+            CGColorSpaceRelease(srgb);
+        }
+        if (!ok) {
+            CGFloat a = 1;
+            if ([color getRed:&r green:&g blue:&b alpha:&a]) {
+                ok = YES;
+            } else if ([color getWhite:&r alpha:&a]) {
+                g = b = r;
+                ok = YES;
+            }
+        }
+    }
+    r = MAX(0.0, MIN(1.0, r));
+    g = MAX(0.0, MIN(1.0, g));
+    b = MAX(0.0, MIN(1.0, b));
+    long ri = lround(r * 255.0);
+    long gi = lround(g * 255.0);
+    long bi = lround(b * 255.0);
+    return [NSString stringWithFormat:(includeHash ? @"#%02lX%02lX%02lX" : @"%02lX%02lX%02lX"), ri, gi, bi];
+}
 static UIColor *preview_color_for_spec(NSString *spec) {
     CGFloat r = 0, g = 0, b = 0, a = 1;
     if (prefs_parse_color(spec, &r, &g, &b, &a)) {
@@ -1007,6 +1066,95 @@ static NSAttributedString *nicebar_attributed_from_segments(
     UIView *swatch = _swatches[key];
     if (!swatch) return;
     swatch.backgroundColor = preview_color_for_spec(spec);
+}
+- (void)openColorPickerForKey:(NSString *)key row:(NSDictionary *)row sourceView:(UIView *)sourceView {
+    [self.view endEditing:YES];
+    _colorPickerKey = [key copy];
+    _colorPickerIncludeHash = color_pref_uses_hash(row);
+    _colorPickerDidChange = NO;
+    _colorPickerChangedStyle = NO;
+
+    NSString *currentSpec = _liveText[key] ?: [prefs_get(_tweak, key) description];
+    UIColorPickerViewController *picker = [UIColorPickerViewController new];
+    picker.delegate = self;
+    picker.title = T(row[@"title"]) ?: T(@"Pick Color");
+    picker.supportsAlpha = NO;
+    picker.selectedColor = preview_color_for_spec(currentSpec);
+    if (picker.popoverPresentationController && sourceView) {
+        picker.popoverPresentationController.sourceView = sourceView;
+        picker.popoverPresentationController.sourceRect = sourceView.bounds;
+    }
+    [self presentViewController:picker animated:YES completion:nil];
+}
+- (void)applyPickedColor:(UIColor *)color commit:(BOOL)commit {
+    if (!_colorPickerKey.length) return;
+    NSString *key = _colorPickerKey;
+    NSString *hex = hex_string_from_color(color, _colorPickerIncludeHash);
+    _colorPickerDidChange = YES;
+    _liveText[key] = hex;
+    if (_colorFields[key]) _colorFields[key].text = hex;
+    [self updateSwatchForKey:key spec:hex];
+
+    if ([self isNiceApertureTweak]) {
+        if ([key isEqualToString:@"bannerBgColor"] && ![[self naStr:@"bannerBgStyle" fallback:@""] isEqualToString:@"Custom"]) {
+            _liveText[@"bannerBgStyle"] = @"Custom";
+            prefs_set(_tweak, @"bannerBgStyle", @"Custom");
+            _colorPickerChangedStyle = YES;
+        } else if ([key isEqualToString:@"bannerBorderColor"] && ![[self naStr:@"bannerBorderStyle" fallback:@""] isEqualToString:@"Solid"]) {
+            _liveText[@"bannerBorderStyle"] = @"Solid";
+            prefs_set(_tweak, @"bannerBorderStyle", @"Solid");
+            _colorPickerChangedStyle = YES;
+        } else if ([key isEqualToString:@"borderColor"] && ![[self naStr:@"borderStyle" fallback:@""] isEqualToString:@"Solid"]) {
+            _liveText[@"borderStyle"] = @"Solid";
+            prefs_set(_tweak, @"borderStyle", @"Solid");
+            _colorPickerChangedStyle = YES;
+        } else if ([key isEqualToString:@"shadowColor"] && ![[self naStr:@"shadowMode" fallback:@""] isEqualToString:@"Custom Color"]) {
+            _liveText[@"shadowMode"] = @"Custom Color";
+            prefs_set(_tweak, @"shadowMode", @"Custom Color");
+            _colorPickerChangedStyle = YES;
+        }
+    }
+
+    if (commit) {
+        prefs_set(_tweak, key, hex);
+        if ([self isNiceApertureTweak]) {
+            [self handleNiceAperturePrefChanged:key value:hex reloadTable:NO];
+        } else {
+            [self refreshPreview];
+        }
+    } else {
+        if ([self isNiceApertureTweak]) {
+            if ([key isEqualToString:@"bannerBgColor"] || [key isEqualToString:@"bannerBorderColor"] || [key isEqualToString:@"shadowColor"]) {
+                _naPreviewMode = 1;
+                _naModeControl.selectedSegmentIndex = 1;
+            } else if ([key isEqualToString:@"borderColor"]) {
+                _naPreviewMode = 0;
+                _naModeControl.selectedSegmentIndex = 0;
+            }
+            [self refreshNiceAperturePreview];
+        } else {
+            [self refreshPreview];
+        }
+    }
+}
+- (void)colorPickerViewController:(UIColorPickerViewController *)viewController didSelectColor:(UIColor *)color continuously:(BOOL)continuously {
+    [self applyPickedColor:color commit:!continuously];
+}
+- (void)colorPickerViewControllerDidFinish:(UIColorPickerViewController *)viewController {
+    if (_colorPickerDidChange && _colorPickerKey.length) {
+        NSString *key = _colorPickerKey;
+        [self applyPickedColor:viewController.selectedColor commit:YES];
+        [_liveText removeObjectForKey:key];
+        for (NSString *sk in @[@"bannerBgStyle", @"bannerBorderStyle", @"borderStyle", @"shadowMode"]) {
+            [_liveText removeObjectForKey:sk];
+        }
+        if (_colorPickerChangedStyle) {
+            [self.tableView reloadData];
+        }
+    }
+    _colorPickerKey = nil;
+    _colorPickerDidChange = NO;
+    _colorPickerChangedStyle = NO;
 }
 - (void)dismissKeyboard {
     [self.view endEditing:YES];
@@ -1226,20 +1374,41 @@ static NSString *number_text(double v, double step) {       // as many decimals 
         field.textAlignment = NSTextAlignmentRight; field.autocorrectionType = UITextAutocorrectionTypeNo; field.autocapitalizationType = UITextAutocapitalizationTypeNone; field.spellCheckingType = UITextSpellCheckingTypeNo;
         field.smartQuotesType = UITextSmartQuotesTypeNo; field.smartDashesType = UITextSmartDashesTypeNo; field.smartInsertDeleteType = UITextSmartInsertDeleteTypeNo;
         field.returnKeyType = UIReturnKeyDone; field.clearButtonMode = UITextFieldViewModeWhileEditing; field.delegate = self; field.textColor = UIColor.secondaryLabelColor;
-        BOOL isColorField = [key isEqualToString:@"line1Color"] || [key isEqualToString:@"line2Color"] || [key isEqualToString:@"defaultColor"]
-            || [key isEqualToString:@"borderColor"] || [key isEqualToString:@"shadowColor"] || [key isEqualToString:@"bannerBgColor"]
-            || [key isEqualToString:@"bannerBorderColor"];
+        BOOL isColorField = is_color_pref_row(r);
         if (isColorField) {
-            UIView *wrap = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 22, 22)];
-            UIView *swatch = [[UIView alloc] initWithFrame:CGRectMake(4, 4, 14, 14)];
-            swatch.layer.cornerRadius = 7;
-            swatch.layer.borderWidth = 1;
-            swatch.layer.borderColor = UIColor.separatorColor.CGColor;
+            field.frame = CGRectMake(0, 0, 154, 34);
+            UIView *wrap = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 196, 34)];
+            UIButton *colorBtn = [UIButton buttonWithType:UIButtonTypeCustom];
+            colorBtn.frame = CGRectMake(162, 0, 34, 34);
+            colorBtn.accessibilityLabel = T(@"Pick Color");
+
+            UIView *ring = [[UIView alloc] initWithFrame:CGRectMake(3, 3, 28, 28)];
+            ring.userInteractionEnabled = NO;
+            ring.layer.cornerRadius = 14;
+            ring.layer.borderWidth = 1.25;
+            ring.layer.borderColor = UIColor.separatorColor.CGColor;
+            ring.backgroundColor = UIColor.systemBackgroundColor;
+
+            UIView *swatch = [[UIView alloc] initWithFrame:CGRectMake(3, 3, 22, 22)];
+            swatch.userInteractionEnabled = NO;
+            swatch.layer.cornerRadius = 11;
             swatch.backgroundColor = preview_color_for_spec(field.text);
-            [wrap addSubview:swatch];
+
+            [ring addSubview:swatch];
+            [colorBtn addSubview:ring];
+            [colorBtn addAction:[UIAction actionWithHandler:^(UIAction *a) {
+                TweakPrefsViewController *strong = me;
+                if (!strong) return;
+                [strong openColorPickerForKey:key row:r sourceView:colorBtn];
+            }] forControlEvents:UIControlEventTouchUpInside];
+
             _swatches[key] = swatch;
-            field.leftView = wrap;
-            field.leftViewMode = UITextFieldViewModeAlways;
+            _colorFields[key] = field;
+            [wrap addSubview:field];
+            [wrap addSubview:colorBtn];
+            cell.accessoryView = wrap;
+        } else {
+            cell.accessoryView = field;
         }
         [field addAction:[UIAction actionWithHandler:^(UIAction *a) {
             UITextField *f = a.sender;
@@ -1259,7 +1428,6 @@ static NSString *number_text(double v, double step) {       // as many decimals 
             if (strong && [strong isNiceApertureTweak]) [strong handleNiceAperturePrefChanged:key value:f.text reloadTable:NO];
             else [strong refreshPreview];
         }] forControlEvents:UIControlEventEditingDidEnd];
-        cell.accessoryView = field;
     } else if (kind == PrefChoice) {
         // a pop-up button: the options as a menu, the chosen one as its title
         NSMutableArray *items = [NSMutableArray array]; NSString *now = [value description];
