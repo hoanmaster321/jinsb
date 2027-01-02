@@ -21,14 +21,21 @@
 
 @interface NCNotificationRequest : NSObject
 - (NCNotificationContent *)content;
+- (id)defaultAction;
 @end
 
 @interface SBNotificationBannerDestination : NSObject
 - (void)postNotificationRequest:(NCNotificationRequest *)request;
+- (void)notificationViewController:(id)vc executeAction:(id)action forNotificationRequest:(NCNotificationRequest *)request withParameters:(id)params completion:(id)completion;
 @end
 
 @interface NCNotificationShortLookViewController : UIViewController
+@property (nonatomic, weak) id delegate;
 - (NCNotificationRequest *)notificationRequest;
+- (id)clickPresentationInteractionManager;
+@end
+
+@interface NCNotificationLongLookViewController : UIViewController
 @end
 
 @interface SBSystemApertureContainerView : UIView

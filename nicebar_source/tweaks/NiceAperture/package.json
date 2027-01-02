@@ -1,7 +1,7 @@
 {
   "id": "com.hoanmaster321.niceaperture",
   "name": "NiceAperture",
-  "version": "1.2.3",
+  "version": "1.2.4",
   "author": "hoanmaster321",
   "section": "Dynamic Island",
   "description": "Dynamic Island Banner-to-Island notifications with deep customization, 3D shadow & rim glow, tunable spring physics, countdown bar, and Vietnamese + Lunar info pill.",
@@ -15,6 +15,16 @@
         "Island Capsule",
         "Morph Native",
         "Off"
+      ]
+    },
+    {
+      "key": "bannerTapAction",
+      "title": "Banner Tap Action",
+      "kind": "choice",
+      "default": "Quick Reply",
+      "options": [
+        "Quick Reply",
+        "Open App"
       ]
     },
     {
@@ -479,7 +489,7 @@
     },
     {
       "kind": "note",
-      "title": "=== BANNER TO ISLAND (BIẾN THÔNG BÁO THÀNH ĐẢO) ===\n• Island Capsule: Ẩn khung thông báo chữ nhật rời, bung trực tiếp viên thuốc thành thẻ Dynamic Island bo tròn kèm icon app, thanh đếm ngược & hiệu ứng 3D.\n• Morph Native: Biến trực tiếp biểu ngữ thông báo gốc của iOS ôm sát Đảo (giữ nguyên chạm mở / vuốt / trả lời nhanh).\n• Banner Style: OLED Black, Dark Glass, Light Glass, Tinted Border (pha màu viền) hoặc Custom (tự chọn màu nền & độ trong suốt, tự đảo màu chữ sáng/tối).\n• Gạt Test Island Banner (Tắt → Bật) để xem thử hiệu ứng bung & đổ bóng 3D ngay lập tức."
+      "title": "=== BANNER TO ISLAND (BIẾN THÔNG BÁO THÀNH ĐẢO) ===\n• Island Capsule: Ẩn khung thông báo chữ nhật rời (giữ nguyên vùng chạm gốc của iOS), bung trực tiếp viên thuốc thành thẻ Dynamic Island bo tròn kèm icon app, thanh đếm ngược & hiệu ứng 3D.\n• Chạm vào thông báo (Banner Tap Action): chọn Mở trả lời nhanh (Quick Reply) hoặc Mở ứng dụng (Open App). Vuốt xuống / nhấn giữ để trả lời nhanh gốc của iOS, vuốt lên để đóng ngay.\n• Morph Native: Biến trực tiếp biểu ngữ thông báo gốc của iOS ôm sát Đảo (giữ nguyên chạm mở / vuốt / trả lời nhanh).\n• Banner Style: OLED Black, Dark Glass, Light Glass, Tinted Border (pha màu viền) hoặc Custom (tự chọn màu nền & độ trong suốt, tự đảo màu chữ sáng/tối).\n• Gạt Test Island Banner (Tắt → Bật) để xem thử hiệu ứng bung & đổ bóng 3D ngay lập tức."
     },
     {
       "kind": "note",

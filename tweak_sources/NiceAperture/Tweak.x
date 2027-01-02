@@ -52,6 +52,7 @@ enum {
 
 typedef struct {
     int bannerMode;
+    int bannerTapAction; // 0 = Quick Reply, 1 = Open App
     BOOL testBanner;
     BOOL showIdleFrame;
     BOOL autoAlign;
@@ -145,6 +146,9 @@ static UIColor *sRetBannerShadowColor = nil;
 
 static BOOL sBannerActive = NO;
 static BOOL sNativeBannerShowing = NO;
+static __weak UIViewController *sActiveShortLookVC = nil;
+static __weak UIView *sActiveShortLookView = nil;
+static BOOL sLongLookActive = NO;
 static NSUInteger sBannerToken = 0;
 static CFAbsoluteTime sLastNotifPostedAt = 0;
 static NSString *sLastNotifSig = @"";
@@ -245,6 +249,8 @@ static void loadConfig(void) {
 #ifdef RL_TWEAK_H
     sCfg.bannerMode = rl_pref_choice("NiceAperture", "bannerMode");
     if (sCfg.bannerMode < 0 || sCfg.bannerMode > NABannerOff) sCfg.bannerMode = NABannerIslandCapsule;
+    sCfg.bannerTapAction = rl_pref_choice("NiceAperture", "bannerTapAction");
+    if (sCfg.bannerTapAction != 1) sCfg.bannerTapAction = 0;
     sCfg.testBanner = naPrefBool("testBanner", NO);
     sCfg.showIdleFrame = naPrefBool("showIdleFrame", NO);
     sCfg.autoAlign = naPrefBool("autoAlign", YES);
@@ -1266,6 +1272,74 @@ static void tick(BOOL force) {
 
 %end
 
+static BOOL naIsBannerShortLookVC(NCNotificationShortLookViewController *vc) {
+    if (!vc) return NO;
+    @try {
+        id del = vc.delegate;
+        if (del) {
+            NSString *desc = [del description] ?: @"";
+            if ([desc rangeOfString:@"List"].location != NSNotFound || [desc rangeOfString:@"History"].location != NSNotFound) return NO;
+            if ([desc rangeOfString:@"Banner"].location != NSNotFound) return YES;
+        }
+    } @catch (__unused NSException *e) {}
+    return (CFAbsoluteTimeGetCurrent() - sLastNotifPostedAt < 2.5) || sBannerActive;
+}
+
+static void naRestoreActiveNativeBanner(void) {
+    UIView *v = sActiveShortLookView;
+    if (v) @try { v.alpha = 1.0; v.hidden = NO; } @catch (__unused NSException *e) {}
+    sActiveShortLookVC = nil;
+    sActiveShortLookView = nil;
+}
+
+static BOOL naTriggerQuickReplyOnVC(UIViewController *vc) {
+    UIViewController *target = vc ?: sActiveShortLookVC;
+    if (!target) return NO;
+    @try {
+        UIView *v = target.view;
+        if (v) { v.hidden = NO; v.alpha = 1.0; }
+    } @catch (__unused NSException *e) {}
+    UIView *av = sActiveShortLookView;
+    if (av) @try { av.hidden = NO; av.alpha = 1.0; } @catch (__unused NSException *e) {}
+    sLongLookActive = YES;
+    hideIslandBanner(YES);
+
+    @try {
+        SEL getMgr = NSSelectorFromString(@"clickPresentationInteractionManager");
+        if ([target respondsToSelector:getMgr]) {
+            id mgr = [(NCNotificationShortLookViewController *)target clickPresentationInteractionManager];
+            SEL presentSel = NSSelectorFromString(@"presentIfPossible:");
+            if (mgr && [mgr respondsToSelector:presentSel]) {
+                ((void (*)(id, SEL, id))objc_msgSend)(mgr, presentSel, nil);
+                return YES;
+            }
+        }
+    } @catch (__unused NSException *e) {}
+    @try {
+        SEL sel1 = NSSelectorFromString(@"presentLongLookAnimated:completion:");
+        if ([target respondsToSelector:sel1]) {
+            ((void (*)(id, SEL, BOOL, id))objc_msgSend)(target, sel1, YES, nil);
+            return YES;
+        }
+    } @catch (__unused NSException *e) {}
+    @try {
+        SEL sel2 = NSSelectorFromString(@"_presentLongLookForScrollAnimated:");
+        if ([target respondsToSelector:sel2]) {
+            ((void (*)(id, SEL, BOOL))objc_msgSend)(target, sel2, YES);
+            return YES;
+        }
+    } @catch (__unused NSException *e) {}
+    @try {
+        SEL sel3 = NSSelectorFromString(@"presentLongLookForScrollAnimated:");
+        if ([target respondsToSelector:sel3]) {
+            ((void (*)(id, SEL, BOOL))objc_msgSend)(target, sel3, YES);
+            return YES;
+        }
+    } @catch (__unused NSException *e) {}
+    sLongLookActive = NO;
+    return NO;
+}
+
 %hook SBNotificationBannerDestination
 
 - (void)postNotificationRequest:(NCNotificationRequest *)request {
@@ -1273,8 +1347,29 @@ static void tick(BOOL force) {
     loadConfig();
     if (sCfg.bannerMode == NABannerIslandCapsule) {
         sLastNotifPostedAt = CFAbsoluteTimeGetCurrent();
+        sLongLookActive = NO;
         showNotificationRequest(request);
     }
+}
+
+- (void)notificationViewController:(id)vc executeAction:(id)action forNotificationRequest:(NCNotificationRequest *)request withParameters:(id)params completion:(id)completion {
+    loadConfig();
+    if (!sLongLookActive && sCfg.bannerMode != NABannerOff && sCfg.bannerTapAction == 0) {
+        BOOL isDefault = NO;
+        @try {
+            SEL defSel = NSSelectorFromString(@"defaultAction");
+            if (request && [request respondsToSelector:defSel]) {
+                id defAct = [request defaultAction];
+                if (defAct && action) {
+                    isDefault = (action == defAct) || [action isEqual:defAct];
+                }
+            }
+        } @catch (__unused NSException *e) {}
+        if (isDefault && naTriggerQuickReplyOnVC([vc isKindOfClass:[UIViewController class]] ? vc : sActiveShortLookVC)) {
+            return;
+        }
+    }
+    %orig;
 }
 
 %end
@@ -1283,11 +1378,18 @@ static void tick(BOOL force) {
 
 - (void)viewWillAppear:(BOOL)animated {
     %orig;
+    if (!naIsBannerShortLookVC(self)) return;
     loadConfig();
     if (sCfg.bannerMode == NABannerIslandCapsule) {
         @try {
             UIView *v = self.view;
-            if (v) { v.alpha = 0.0; v.hidden = YES; }
+            if (v) {
+                sActiveShortLookVC = self;
+                sActiveShortLookView = v;
+                v.hidden = NO;
+                v.userInteractionEnabled = YES;
+                v.alpha = sLongLookActive ? 1.0 : 0.02;
+            }
         } @catch (__unused NSException *e) {}
         if (CFAbsoluteTimeGetCurrent() - sLastNotifPostedAt > 1.5) {
             NCNotificationRequest *req = nil;
@@ -1306,7 +1408,10 @@ static void tick(BOOL force) {
                     NSString *sig = [NSString stringWithFormat:@"%@\x1f%@", displayTitle, displayBody];
                     BOOL isDup = [sig isEqualToString:sLastNotifSig] &&
                                  (CFAbsoluteTimeGetCurrent() - sLastNotifShownAt < sCfg.bannerDuration + 2.5);
-                    if (!isDup) showNotificationRequest(req);
+                    if (!isDup) {
+                        sLongLookActive = NO;
+                        showNotificationRequest(req);
+                    }
                 } @catch (__unused NSException *e) {}
             }
         }
@@ -1333,12 +1438,49 @@ static void tick(BOOL force) {
     }
 }
 
+- (void)viewDidAppear:(BOOL)animated {
+    %orig;
+    if (sLongLookActive || !sBannerActive || self != sActiveShortLookVC) return;
+    loadConfig();
+    if (sCfg.bannerMode == NABannerIslandCapsule) {
+        @try {
+            UIView *v = self.view;
+            if (v) v.alpha = 0.02;
+        } @catch (__unused NSException *e) {}
+    }
+}
+
 - (void)viewWillDisappear:(BOOL)animated {
     %orig;
     loadConfig();
+    if (self == sActiveShortLookVC) {
+        naRestoreActiveNativeBanner();
+        if (sBannerActive && !sLongLookActive) {
+            hideIslandBanner(NO);
+        }
+    }
     if (sCfg.bannerMode == NABannerMorphNative) {
         sNativeBannerShowing = NO;
         if (!sBannerActive) setIdlePillVisible(YES);
+    }
+}
+
+%end
+
+%hook NCNotificationLongLookViewController
+
+- (void)viewWillAppear:(BOOL)animated {
+    %orig;
+    sLongLookActive = YES;
+    naRestoreActiveNativeBanner();
+    hideIslandBanner(YES);
+}
+
+- (void)viewDidDisappear:(BOOL)animated {
+    %orig;
+    sLongLookActive = NO;
+    if (!sBannerActive && !sNativeBannerShowing) {
+        setIdlePillVisible(YES);
     }
 }
 

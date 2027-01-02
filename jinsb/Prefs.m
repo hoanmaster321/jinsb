@@ -63,6 +63,7 @@ static NSDictionary<NSString *, NSArray<NSDictionary *> *> *Schema(void) {
         ],
         @"NiceAperture": @[
             CH(@"bannerMode", @"Banner to Island", @"Island Capsule", @"Island Capsule", @"Morph Native", @"Off"),
+            CH(@"bannerTapAction", @"Banner Tap Action", @"Quick Reply", @"Quick Reply", @"Open App"),
             SW(@"testBanner", @"Test Island Banner", NO),
             SW(@"showIdleFrame", @"Idle Island Frame", NO),
             SW(@"autoAlign", @"Auto Align Island", YES),
@@ -114,7 +115,7 @@ static NSDictionary<NSString *, NSArray<NSDictionary *> *> *Schema(void) {
             SL(@"fontSize", @"Font Size", 10, 7, 16, 0.5),
             SW(@"hideLandscape", @"Hide in Landscape", YES),
             CH(@"lang", @"Language", @"Vietnamese", @"Vietnamese", @"English"),
-            NOTE(@"=== BANNER TO ISLAND (BIẾN THÔNG BÁO THÀNH ĐẢO) ===\n• Island Capsule: Ẩn khung thông báo chữ nhật rời, bung trực tiếp viên thuốc thành thẻ Dynamic Island bo tròn kèm icon app, thanh đếm ngược & hiệu ứng 3D.\n• Morph Native: Biến trực tiếp biểu ngữ thông báo gốc của iOS ôm sát Đảo (giữ nguyên chạm mở / vuốt / trả lời nhanh).\n• Lưu ý: Không bật song song NiceAperture tích hợp và bản từ Nguồn (Source)."),
+            NOTE(@"=== BANNER TO ISLAND (BIẾN THÔNG BÁO THÀNH ĐẢO) ===\n• Island Capsule: Ẩn khung thông báo chữ nhật rời (giữ nguyên vùng chạm gốc của iOS), bung trực tiếp viên thuốc thành thẻ Dynamic Island bo tròn kèm icon app, thanh đếm ngược & hiệu ứng 3D.\n• Chạm vào thông báo: chọn Mở trả lời nhanh (Quick Reply) hoặc Mở ứng dụng (Open App). Vuốt xuống / nhấn giữ để trả lời nhanh gốc, vuốt lên để đóng ngay.\n• Morph Native: Biến trực tiếp biểu ngữ thông báo gốc của iOS ôm sát Đảo.\n• Lưu ý: Không bật song song NiceAperture tích hợp và bản từ Nguồn (Source)."),
             NOTE(@"=== HOẠT ẢNH LÒ XO & ĐỔ BÓNG 3D ===\n• Expand Animation: Spring Bounce, Snappy Pop, Elastic Jelly, Smooth Ease, Zoom Expand, Slide Drop, Off.\n• 3D Shadow Mode: 3D Dark + Glow, 3D Black Shadow, Neon Border Glow, Dual 3D + Rim, Custom Color, Off.\n• Bấm nút ▶ Anim trong khung Xem trước ở trên để xem thử trực tiếp hoạt ảnh bung & đổ bóng 3D."),
             NOTE(@"=== MÃ ĐỊNH DẠNG (NICEBARX + LỊCH ÂM VN) ===\n• Khung viền Đảo chờ (Idle Island Frame): mặc định Tắt. Bật lên nếu muốn hiện vòng/khung 3D quanh Đảo.\n• Tự căn vị trí Đảo (Auto Align Island): tự đo SBSystemApertureContainerView / safeAreaInsets thực tế (chuẩn 14 Pro / 15 / 16 / 17 Pro Max 440×956, topInset=62 → Y≈14pt). Tinh chỉnh thêm bằng Offset X/Y (-20..80).\n• Ngày giờ VN: HH/hh/mm/ss, a (SA/CH), {buoi}, E (T2..CN), EEE, EEEE, dd/MM/MMM/MMMM/yy/yyyy.\n• Lịch Âm VN (UTC+7): {am}/{lunar}, {amfull}, {ammung}, {amngay}, {amthang}, {amnam}/{canchi}. Biến: {bat}, {batnum}, {chg}, {temp}, {net}/{up}/{down}."),
         ],
