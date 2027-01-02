@@ -117,6 +117,13 @@
     UILabel *_naBannerBody;
     UIView *_naBannerProgress;
     UIColor *_naLastBorderColor;
+    // Sticky floating preview state
+    UIView *_previewHost;
+    UIView *_previewSpacer;
+    CGFloat _previewExpandedHeight;
+    CGFloat _previewHeight;
+    BOOL _previewCollapsed;
+    UIButton *_previewCollapseButton;
 }
 - (instancetype)initWithTweak:(NSString *)tweak {
     if ((self = [super initWithStyle:UITableViewStyleInsetGrouped])) {
@@ -179,16 +186,101 @@
 }
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
-    UIView *header = self.tableView.tableHeaderView;
-    if (header && fabs(header.frame.size.width - self.tableView.bounds.size.width) > 0.5) {
-        CGRect f = header.frame;
+    if (_previewSpacer && fabs(_previewSpacer.frame.size.width - self.tableView.bounds.size.width) > 0.5) {
+        CGRect f = _previewSpacer.frame;
         f.size.width = self.tableView.bounds.size.width;
-        header.frame = f;
-        self.tableView.tableHeaderView = header;
+        f.size.height = _previewHeight;
+        _previewSpacer.frame = f;
+        self.tableView.tableHeaderView = _previewSpacer;
     }
-    if ([self isNiceApertureTweak] && _naStage) {
+    [self layoutStickyPreview];
+}
+- (void)scrollViewDidScroll:(UIScrollView *)scrollView {
+    [self layoutStickyPreview];
+}
+- (UIButton *)makePreviewCollapseButton {
+    UIButtonConfiguration *cc = [UIButtonConfiguration plainButtonConfiguration];
+    cc.image = [UIImage systemImageNamed:@"chevron.up" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:12 weight:UIImageSymbolWeightSemibold]];
+    cc.contentInsets = NSDirectionalEdgeInsetsMake(4, 6, 4, 6);
+    __weak typeof(self) me = self;
+    UIButton *btn = [UIButton buttonWithConfiguration:cc primaryAction:[UIAction actionWithHandler:^(UIAction *a) {
+        [me togglePreviewCollapsed];
+    }]];
+    btn.tintColor = UIColor.secondaryLabelColor;
+    btn.translatesAutoresizingMaskIntoConstraints = NO;
+    [btn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [btn setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    _previewCollapseButton = btn;
+    return btn;
+}
+- (void)installStickyPreview:(UIView *)container height:(CGFloat)height {
+    CGFloat w = self.tableView.bounds.size.width ?: 360;
+    _previewExpandedHeight = height;
+    _previewHeight = height;
+    _previewCollapsed = NO;
+    _previewHost = container;
+    _previewHost.backgroundColor = UIColor.systemGroupedBackgroundColor;
+    _previewHost.clipsToBounds = NO;
+    _previewHost.layer.zPosition = 1000;
+    _previewHost.layer.shadowColor = UIColor.blackColor.CGColor;
+    _previewHost.layer.shadowOffset = CGSizeMake(0, 4);
+    _previewHost.layer.shadowRadius = 8;
+    _previewHost.layer.shadowOpacity = 0;
+
+    _previewSpacer = [[UIView alloc] initWithFrame:CGRectMake(0, 0, w, height)];
+    _previewSpacer.backgroundColor = UIColor.clearColor;
+    _previewSpacer.userInteractionEnabled = NO;
+    self.tableView.tableHeaderView = _previewSpacer;
+
+    [self.tableView addSubview:_previewHost];
+    self.tableView.verticalScrollIndicatorInsets = UIEdgeInsetsMake(height, 0, 0, 0);
+    [self layoutStickyPreview];
+}
+- (void)layoutStickyPreview {
+    if (!_previewHost) return;
+    CGFloat w = self.tableView.bounds.size.width;
+    if (w < 20) return;
+    CGFloat topPin = self.tableView.contentOffset.y + self.tableView.adjustedContentInset.top;
+    CGFloat y = MAX(0.0, topPin);
+    CGRect target = CGRectMake(0, y, w, _previewHeight);
+    if (!CGRectEqualToRect(_previewHost.frame, target)) {
+        _previewHost.frame = target;
+        [_previewHost layoutIfNeeded];
+    }
+    if ([self isNiceApertureTweak] && _naStage && !_previewCollapsed) {
         [self layoutNiceAperturePreview];
     }
+    if (self.tableView.subviews.lastObject != _previewHost) {
+        [self.tableView bringSubviewToFront:_previewHost];
+    }
+    _previewHost.layer.shadowOpacity = (topPin > 4.0) ? 0.14f : 0.0f;
+}
+- (void)togglePreviewCollapsed {
+    if (!_previewHost) return;
+    _previewCollapsed = !_previewCollapsed;
+    _previewHeight = _previewCollapsed ? 62.0 : _previewExpandedHeight;
+
+    UIButtonConfiguration *cc = _previewCollapseButton.configuration ?: [UIButtonConfiguration plainButtonConfiguration];
+    cc.image = [UIImage systemImageNamed:(_previewCollapsed ? @"chevron.down" : @"chevron.up")
+                       withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:12 weight:UIImageSymbolWeightSemibold]];
+    _previewCollapseButton.configuration = cc;
+
+    if ([self isNiceApertureTweak]) {
+        _naStage.hidden = _previewCollapsed;
+    } else if (_previewLabel) {
+        _previewLabel.hidden = _previewCollapsed;
+    }
+
+    [UIView animateWithDuration:0.22 delay:0 options:UIViewAnimationOptionCurveEaseInOut | UIViewAnimationOptionAllowUserInteraction animations:^{
+        CGRect sf = self->_previewSpacer.frame;
+        sf.size.height = self->_previewHeight;
+        self->_previewSpacer.frame = sf;
+        self.tableView.tableHeaderView = self->_previewSpacer;
+        self.tableView.verticalScrollIndicatorInsets = UIEdgeInsetsMake(self->_previewHeight, 0, 0, 0);
+        [self layoutStickyPreview];
+    } completion:^(BOOL finished) {
+        if (!self->_previewCollapsed) [self refreshPreview];
+    }];
 }
 - (void)setupPreviewHeader {
     if ([self isNiceApertureTweak]) {
@@ -213,6 +305,9 @@
     [card addSubview:caption];
     _previewCaption = caption;
 
+    UIButton *collapseBtn = [self makePreviewCollapseButton];
+    [card addSubview:collapseBtn];
+
     _previewLabel = [UILabel new];
     _previewLabel.translatesAutoresizingMaskIntoConstraints = NO;
     _previewLabel.numberOfLines = 2;
@@ -220,20 +315,25 @@
     _previewLabel.textColor = UIColor.labelColor;
     [card addSubview:_previewLabel];
 
+    NSLayoutConstraint *lblBottom = [_previewLabel.bottomAnchor constraintLessThanOrEqualToAnchor:card.bottomAnchor constant:-10];
+    lblBottom.priority = UILayoutPriorityDefaultHigh;
+
     [NSLayoutConstraint activateConstraints:@[
         [card.topAnchor constraintEqualToAnchor:container.topAnchor constant:12],
         [card.bottomAnchor constraintEqualToAnchor:container.bottomAnchor constant:-4],
         [card.leadingAnchor constraintEqualToAnchor:container.layoutMarginsGuide.leadingAnchor constant:12],
         [card.trailingAnchor constraintEqualToAnchor:container.layoutMarginsGuide.trailingAnchor constant:-12],
-        [caption.topAnchor constraintEqualToAnchor:card.topAnchor constant:10],
+        [caption.topAnchor constraintEqualToAnchor:card.topAnchor constant:14],
         [caption.centerXAnchor constraintEqualToAnchor:card.centerXAnchor],
+        [collapseBtn.centerYAnchor constraintEqualToAnchor:caption.centerYAnchor],
+        [collapseBtn.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-10],
         [_previewLabel.topAnchor constraintEqualToAnchor:caption.bottomAnchor constant:6],
         [_previewLabel.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:16],
         [_previewLabel.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-16],
-        [_previewLabel.bottomAnchor constraintLessThanOrEqualToAnchor:card.bottomAnchor constant:-10],
+        lblBottom,
     ]];
 
-    self.tableView.tableHeaderView = container;
+    [self installStickyPreview:container height:132];
 }
 static void na_preview_hsl(CGFloat h, CGFloat s, CGFloat l, CGFloat *r, CGFloat *g, CGFloat *b) {
     CGFloat hue = fmod(h, 360.0);
@@ -324,10 +424,11 @@ static NSDictionary<NSString *, NSDictionary *> *na_preset_values(void) {
     animBtn.translatesAutoresizingMaskIntoConstraints = NO;
     [animBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
 
-    UIStackView *topBar = [[UIStackView alloc] initWithArrangedSubviews:@[caption, _naModeControl, animBtn]];
+    UIButton *collapseBtn = [self makePreviewCollapseButton];
+    UIStackView *topBar = [[UIStackView alloc] initWithArrangedSubviews:@[caption, _naModeControl, animBtn, collapseBtn]];
     topBar.axis = UILayoutConstraintAxisHorizontal;
     topBar.alignment = UIStackViewAlignmentCenter;
-    topBar.spacing = 8;
+    topBar.spacing = 6;
     topBar.translatesAutoresizingMaskIntoConstraints = NO;
     [card addSubview:topBar];
 
@@ -410,6 +511,9 @@ static NSDictionary<NSString *, NSDictionary *> *na_preset_values(void) {
     _naBannerProgress.layer.anchorPoint = CGPointMake(0.0, 0.5);
     [_naBannerCard addSubview:_naBannerProgress];
 
+    NSLayoutConstraint *stageBottom = [_naStage.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-10];
+    stageBottom.priority = UILayoutPriorityDefaultHigh;
+
     [NSLayoutConstraint activateConstraints:@[
         [card.topAnchor constraintEqualToAnchor:container.topAnchor constant:12],
         [card.bottomAnchor constraintEqualToAnchor:container.bottomAnchor constant:-4],
@@ -417,16 +521,16 @@ static NSDictionary<NSString *, NSDictionary *> *na_preset_values(void) {
         [card.trailingAnchor constraintEqualToAnchor:container.layoutMarginsGuide.trailingAnchor constant:-12],
         [topBar.topAnchor constraintEqualToAnchor:card.topAnchor constant:10],
         [topBar.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:12],
-        [topBar.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-12],
+        [topBar.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-8],
         [topBar.heightAnchor constraintEqualToConstant:28],
-        [_naModeControl.widthAnchor constraintEqualToConstant:118],
+        [_naModeControl.widthAnchor constraintEqualToConstant:112],
         [_naStage.topAnchor constraintEqualToAnchor:topBar.bottomAnchor constant:8],
         [_naStage.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:12],
         [_naStage.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-12],
-        [_naStage.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-10],
+        stageBottom,
     ]];
 
-    self.tableView.tableHeaderView = container;
+    [self installStickyPreview:container height:204];
 }
 - (UIColor *)naResolvePreviewBorderColor:(double)nowMs {
     NSString *style = [self naStr:@"borderStyle" fallback:@"Rainbow"];
@@ -701,8 +805,8 @@ static NSDictionary<NSString *, NSDictionary *> *na_preset_values(void) {
     }
 }
 - (void)refreshNiceAperturePreview {
-    if (!_naStage) return;
-    [self.tableView layoutIfNeeded];
+    if (!_naStage || _previewCollapsed) return;
+    if (_previewHost) [_previewHost layoutIfNeeded];
     [self layoutNiceAperturePreview];
 }
 - (void)playNiceAperturePreviewAnimation {
